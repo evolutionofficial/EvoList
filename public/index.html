@@ -54,7 +54,7 @@ label{display:block;font:700 12px/1 'Bricolage Grotesque',system-ui,sans-serif;l
 .tab.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
 .tab .n{margin-left:6px;font-size:12px;opacity:.75}
 main{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 14px 0}
-.wrap{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--card);border:1px solid var(--ln);border-radius:18px}
+.wrap{flex:1;min-height:0;overflow:auto;touch-action:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--card);border:1px solid var(--ln);border-radius:18px}
 table{border-collapse:collapse;width:100%;table-layout:fixed}
 input.chk,#chkAll{width:18px;height:18px}
 th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--ln);white-space:nowrap}
@@ -843,6 +843,43 @@ $("#ioGo").onclick = ()=>{
 
 if("serviceWorker" in navigator){ navigator.serviceWorker.register("/sw.js").catch(()=>{}); }
 render();
+
+/* touch scrolling with axis lock: one direction per swipe (vertical OR horizontal), re-decided on the next touch */
+(function(){
+  const w=document.querySelector(".wrap"); if(!w) return;
+  let g=null, raf=0;
+  const stop=()=>{ cancelAnimationFrame(raf); raf=0; };
+  w.addEventListener("touchstart",e=>{
+    stop(); if(e.touches.length!==1||e.target.closest(".rz")){ g=null; return; }
+    const t=e.touches[0]; g={x:t.clientX,y:t.clientY,lx:t.clientX,ly:t.clientY,ax:null,vx:0,vy:0,t:performance.now()};
+  },{passive:true});
+  w.addEventListener("touchmove",e=>{
+    if(!g||e.touches.length!==1) return;
+    const t=e.touches[0], dx=t.clientX-g.lx, dy=t.clientY-g.ly, now=performance.now(), dt=Math.max(1,now-g.t);
+    if(!g.ax){
+      const tx=Math.abs(t.clientX-g.x), ty=Math.abs(t.clientY-g.y);
+      if(tx<6&&ty<6) return;
+      g.ax=tx>ty*1.2?"x":"y";                     /* decided once per swipe */
+    }
+    e.preventDefault();
+    if(g.ax==="x"){ w.scrollLeft-=dx; g.vx=.8*g.vx+.2*(-dx/dt); g.vy=0; }
+    else { w.scrollTop-=dy; g.vy=.8*g.vy+.2*(-dy/dt); g.vx=0; }
+    g.lx=t.clientX; g.ly=t.clientY; g.t=now;
+  },{passive:false});
+  const end=()=>{
+    if(!g||!g.ax){ g=null; return; }
+    let vx=g.vx, vy=g.vy, last=performance.now(); const idle=last-g.t; g=null;
+    if(idle>120) return;                          /* paused before lifting: no fling */
+    const step=n=>{
+      const dt=Math.min(32,n-last); last=n;
+      w.scrollLeft+=vx*dt; w.scrollTop+=vy*dt;
+      const k=Math.pow(.994,dt); vx*=k; vy*=k;
+      if(Math.abs(vx)>.02||Math.abs(vy)>.02) raf=requestAnimationFrame(step); else raf=0;
+    };
+    raf=requestAnimationFrame(step);
+  };
+  w.addEventListener("touchend",end,{passive:true}); w.addEventListener("touchcancel",()=>{g=null;},{passive:true});
+})();
 </script>
 <script src="/vendor/supabase.js"></script>
 <script src="/evolyric.js"></script>
