@@ -101,15 +101,24 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 .opt label{margin:0;font:400 16px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--fg)}
 #shText{font:400 18px/1.35 'Instrument Serif',Georgia,serif;min-height:180px}
 .act{overflow:visible;text-overflow:clip;white-space:nowrap}
-.lyr{white-space:pre-wrap;font:600 var(--lf,28px)/1.45 'Bricolage Grotesque',system-ui,sans-serif;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:8px 20px 40vh;text-align:center;overflow-wrap:anywhere}
-#dLyr{position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding:0;background:var(--bg);color:var(--fg)}
+#dLyr{position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding:0;background:#0d0a08;color:#f3ece3;overflow:hidden}
 #dLyr[open]{display:flex;flex-direction:column}
-#dLyr::backdrop{background:var(--bg)}
-#dLyr .lh{padding:max(14px,env(safe-area-inset-top)) 16px 8px;text-align:center;border-bottom:1px solid var(--ln)}
-#dLyr .lh h2{margin:0;font-size:20px}
-#dLyr .lf{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px 12px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--ln);background:var(--bg)}
-#dLyr #lyMsg{text-align:center;padding:4px 12px}
-#dLyr #lyVer{padding:6px 12px}
+#dLyr::backdrop{background:#0d0a08}
+#dLyr .lbar{display:flex;align-items:center;justify-content:space-between;padding:max(8px,env(safe-area-inset-top)) 10px 4px;flex:none}
+#dLyr .lbar button{width:42px;height:42px;border-radius:50%;border:1px solid var(--ln);background:var(--card);color:var(--fg);font-size:18px}
+#lyState{color:var(--acc);font-size:14px}
+.lyr{flex:1 1 auto;min-height:0;overflow-y:auto;position:relative;padding:0 18px;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 18px,#000 calc(100% - 26px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 18px,#000 calc(100% - 26px),transparent 100%)}
+.lyr>*{max-width:960px;margin-left:auto;margin-right:auto}
+#lyT{font:800 clamp(30px,11vw,60px)/1.1 'Bricolage Grotesque',system-ui,sans-serif;text-align:center;margin:8px auto 6px;overflow-wrap:anywhere}
+#lyA{font:600 18px/1.3 'Bricolage Grotesque',system-ui,sans-serif;text-align:center;color:var(--mut);margin-bottom:22px}
+#lyTxt{font:700 32px/1.45 'Bricolage Grotesque',system-ui,sans-serif;white-space:pre-wrap;text-align:center;overflow-wrap:anywhere;will-change:transform}
+.lend{height:2px;margin:56px auto 0;width:78%;border-radius:2px;background:linear-gradient(90deg,transparent,var(--mut),transparent)}
+.lyr::after{content:"";display:block;height:70vh}
+#lyHud{position:absolute;top:80px;left:50%;transform:translateX(-50%);background:rgba(34,28,23,.92);border:1px solid var(--ln);border-radius:18px;padding:10px 22px;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
+#lyHud.on{opacity:1}#lyHud small{display:block;color:var(--mut);font-size:11px}#lyHud b{font:800 34px 'Bricolage Grotesque',sans-serif;color:var(--acc)}
+#lyMenu{position:absolute;top:max(54px,calc(env(safe-area-inset-top) + 46px));right:10px;left:10px;max-width:320px;margin-left:auto;background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:6px;z-index:5;box-shadow:0 10px 30px #000a}
+#lyMenu[hidden]{display:none}#lyMenu select{width:100%}#lyMenu button[hidden],#lyMenu select[hidden]{display:none}
+#lyMsg{padding:2px 6px}
 .bar{height:8px;border-radius:99px;background:var(--ln);overflow:hidden;margin-top:10px}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 .lnk{color:var(--acc);font-weight:700;text-decoration:none;padding:9px 6px}

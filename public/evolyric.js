@@ -188,13 +188,16 @@
 
   document.body.insertAdjacentHTML("beforeend", '\
 <dialog id="dLyr">\
-  <div class="lh"><h2 id="lyT"></h2><div class="hint" id="lyA" style="margin:2px 0 0"></div></div>\
-  <div id="lyVer" class="r" hidden><select id="lySel" aria-label="Versi lirik"></select></div>\
-  <div id="lyBody" class="lyr"></div>\
-  <div id="lyMsg" class="hint"></div>\
-  <div class="lf">\
-    <button data-close type="button">Tutup</button><button id="lyMin" type="button" aria-label="Perkecil">A−</button><button id="lyPlus" type="button" aria-label="Perbesar">A+</button><button id="lyCopy" type="button">Salin</button>\
-    <button id="lyGoogle" type="button">Cari di Google</button><button id="lySave" type="button">Simpan</button><button id="lyEdit" class="pri" type="button">Edit di EvoLyric</button>\
+  <div class="lbar"><button id="lyX" type="button" aria-label="Tutup">✕</button><span id="lyState"></span><button id="lyMore" type="button" aria-label="Menu">⋮</button></div>\
+  <div id="lyBody" class="lyr"><h1 id="lyT"></h1><div id="lyA"></div><div id="lyTxt" class="ln"></div><div class="lend"></div></div>\
+  <div id="lyHud"><small>Kecepatan</small><b>5</b></div>\
+  <div id="lyMenu" hidden>\
+    <select id="lySel" aria-label="Versi lirik" hidden></select>\
+    <button id="lyCopy" type="button">Salin lirik</button>\
+    <button id="lyGoogle" type="button">Cari di Google</button>\
+    <button id="lySave" type="button">Simpan ke EvoLyric</button>\
+    <button id="lyEdit" class="pri" type="button">Edit di EvoLyric</button>\
+    <div id="lyMsg" class="hint"></div>\
   </div>\
 </dialog>\
 <dialog id="dAcc">\
@@ -214,41 +217,122 @@
   </div>\
 </dialog>');
 
-  /* ----- one song: view lyrics + save ----- */
+  /* ----- one song: stage-style lyric view (same look + gestures as EvoLyric) + save ----- */
   var cur = null, curItems = [], curIdx = 0;
-  function setMsg(t, bad) { var e = $("#lyMsg"); e.textContent = t || ""; e.style.color = bad ? "var(--bad)" : ""; }
+  var SPEED_BONUS = 3, SPEED_SCALE = 0.8, BOOSTV = 30 + SPEED_BONUS, FMIN = 12, FMAX = 120, SPX = 14;
+  var speed = 5, font = 32, playing = false, pos = 0, last = 0, raf = 0, boost = 0, bst = 0, wake = null;
+  function setMsg(t, bad) { var e = $("#lyMsg"); e.textContent = t || ""; e.style.color = bad ? "var(--bad)" : ""; if (t) menu(true); }
+  function menu(on) { $("#lyMenu").hidden = !on; }
+  function setFont(v) {
+    var nf = Math.max(FMIN, Math.min(FMAX, Math.round(v * 10) / 10)); if (nf === font) return;
+    var L = $("#lyBody"), t = $("#lyTxt"), top = t.offsetTop, rl = 80, y = L.scrollTop + rl, old = font;
+    font = nf; t.style.fontSize = nf + "px";
+    if (y > top) L.scrollTop = top + (y - top) * nf / old - rl;
+    pos = L.scrollTop;
+  }
+  function setSpeed(v) { speed = Math.max(1, Math.min(25, v)); $("#lyHud b").textContent = speed; $("#lyHud").style.setProperty("--p", ((speed - 1) / 24).toFixed(3)); }
+  function persist() { if (!cur) return; cur.lf = font; cur.lsp = speed; save(); }
+  function lockWake(on) {
+    try {
+      if (on && navigator.wakeLock && !wake) navigator.wakeLock.request("screen").then(function (w) { wake = w; w.addEventListener("release", function () { wake = null; }); }, function () {});
+      else if (!on && wake) { wake.release(); wake = null; }
+    } catch (e) {}
+  }
+  function setPlay(on) {
+    on = !!on; if (on === playing) return; playing = on;
+    $("#lyState").textContent = on ? "▶" : "";
+    cancelAnimationFrame(raf);
+    if (on) { var L = $("#lyBody"); pos = L.scrollTop; last = 0; raf = requestAnimationFrame(tick); }
+    else { $("#lyTxt").style.transform = ""; }
+  }
+  function tick(t) {
+    if (!playing) return;
+    if (!last) last = t;
+    var L = $("#lyBody"), tx = $("#lyTxt"), dt = Math.min((t - last) / 1000, 0.1); last = t;
+    var base = speed + SPEED_BONUS; bst += ((boost ? 1 : 0) - bst) * Math.min(1, dt * 6); if (!boost && bst < 0.01) bst = 0;
+    var sp = base + ((boost ? BOOSTV : base) - base) * bst;
+    pos += sp * SPEED_SCALE * font * 0.12 * dt;
+    var ip = Math.floor(pos); if (L.scrollTop !== ip) L.scrollTop = ip;
+    tx.style.transform = "translate3d(0," + (ip - pos).toFixed(3) + "px,0)";
+    if (L.scrollTop + L.clientHeight >= L.scrollHeight - 2) { setPlay(false); return; }
+    raf = requestAnimationFrame(tick);
+  }
+  var hudT = 0;
+  function hudShow() { clearTimeout(hudT); $("#lyHud").classList.add("on"); }
+  function hudHide() { clearTimeout(hudT); hudT = setTimeout(function () { $("#lyHud").classList.remove("on"); }, 420); }
+  (function gestures() {
+    var Ly = $("#lyBody"), PT = new Map(), G = null;
+    var pd = function () { var v = Array.from(PT.values()); return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y); };
+    Ly.addEventListener("scroll", function () { if (playing && Math.abs(Ly.scrollTop - Math.floor(pos)) >= 1.5) { pos = Ly.scrollTop; $("#lyTxt").style.transform = ""; } });
+    Ly.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      menu(false);
+      try { Ly.setPointerCapture(e.pointerId); } catch (_) {}
+      PT.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (G) clearTimeout(G.h);
+      if (PT.size === 2) { G = { pinch: 1, d0: pd() || 1, f0: font }; return; }
+      if (PT.size > 2) return;
+      G = { x: e.clientX, y: e.clientY, t: performance.now(), mv: 0, sp: 0, vert: 0, boost: 0 };
+      if (playing) G.h = setTimeout(function () { var g = G; if (g && !g.mv && !g.sp && !g.pinch && playing) { g.boost = 1; boost = 1; } }, 1000);
+    });
+    Ly.addEventListener("pointermove", function (e) {
+      var p = PT.get(e.pointerId); if (!p || !G) return; p.x = e.clientX; p.y = e.clientY;
+      if (G.pinch) { if (PT.size === 2) setFont(G.f0 * Math.pow(pd() / G.d0, 1.35)); return; }
+      var dx = e.clientX - G.x, dy = e.clientY - G.y;
+      if (G.sp) { setSpeed(G.s0 + Math.round((e.clientX - G.sx) / SPX)); return; }
+      if (Math.hypot(dx, dy) > 12) {
+        G.mv = 1; clearTimeout(G.h);
+        if (!G.vert && Math.abs(dx) > 1.4 * Math.abs(dy)) { G.sp = 1; G.sx = e.clientX; G.s0 = speed; setSpeed(speed); hudShow(); } else G.vert = 1;
+      }
+    });
+    function end(e, cancel) {
+      PT.delete(e.pointerId); if (!G) return;
+      if (G.pinch) { if (!PT.size) { persist(); G = null; } return; }
+      var g = G; G = null; clearTimeout(g.h);
+      if (g.boost) { boost = 0; return; }
+      if (g.sp) { hudHide(); persist(); return; }
+      if (!cancel && !g.mv && performance.now() - g.t < 600 && curItems[curIdx]) setPlay(!playing);
+    }
+    Ly.addEventListener("pointerup", function (e) { end(e, false); });
+    Ly.addEventListener("pointercancel", function (e) { end(e, true); });
+    Ly.addEventListener("touchmove", function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    Ly.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  })();
+  function closeLyr() { setPlay(false); lockWake(false); menu(false); persist(); $("#dLyr").close(); }
+  $("#lyX").onclick = closeLyr;
+  $("#dLyr").addEventListener("cancel", function () { setPlay(false); lockWake(false); });
+  $("#lyMore").onclick = function () { menu($("#lyMenu").hidden); };
   function showItem(i) {
     curIdx = i; var it = curItems[i];
-    $("#lyBody").textContent = it ? it.lyrics : "";
+    $("#lyTxt").textContent = it ? it.lyrics : "";
     $("#lyCopy").hidden = !it; $("#lySave").hidden = !it; $("#lyEdit").hidden = !it;
+    $("#lyBody").scrollTop = 0; pos = 0;
     if (it) setMsg(it.synced ? "Lirik ini bertanda waktu (LRC), ditampilkan tanpa tanda waktu." : "");
   }
   async function openLyrics(id) {
     var s = S.songs.find(function (x) { return x.id === id; }); if (!s) return;
-    cur = s; curItems = [];
-    $("#lyT").textContent = s.title; $("#lyA").textContent = s.artist && s.artist !== "?" ? s.artist : "Artis belum diisi";
-    $("#lyVer").hidden = true; $("#lyBody").textContent = "Mencari lirik…"; setMsg("");
+    cur = s; curItems = []; setPlay(false);
+    font = s.lf || 32; speed = s.lsp || 5; $("#lyTxt").style.fontSize = font + "px"; setSpeed(speed);
+    $("#lyT").textContent = s.title; $("#lyA").textContent = s.artist && s.artist !== "?" ? s.artist : "";
+    $("#lySel").hidden = true; $("#lyTxt").textContent = "Mencari lirik…"; $("#lyMsg").textContent = ""; menu(false);
     $("#lyCopy").hidden = true; $("#lySave").hidden = true; $("#lyEdit").hidden = true; $("#lyGoogle").hidden = true;
-    $("#dLyr").showModal(); initClient();
+    $("#lyBody").scrollTop = 0; pos = 0;
+    $("#dLyr").showModal(); initClient(); lockWake(true);
     var r = await lrcFind(s.title, s.artist === "?" ? "" : s.artist, false);
     if (cur !== s) return;
     if (r.state === "ok") {
       curItems = r.items;
       var sel = $("#lySel");
       sel.innerHTML = r.items.map(function (x, i) { return '<option value="' + i + '">' + esc(x.artist + " — " + x.title + (x.variant ? " (" + x.variant + ")" : "")) + "</option>"; }).join("");
-      $("#lyVer").hidden = r.items.length < 2; showItem(0);
+      sel.hidden = r.items.length < 2; showItem(0);
     } else {
-      $("#lyBody").textContent = r.state === "none" ? "Lirik tidak ditemukan di LRCLIB." : r.state === "offline" ? "Sedang offline." : "LRCLIB tidak bisa dihubungi. Coba lagi nanti.";
-      $("#lyGoogle").hidden = false;
+      $("#lyTxt").textContent = r.state === "none" ? "Lirik tidak ditemukan di LRCLIB." : r.state === "offline" ? "Sedang offline." : "LRCLIB tidak bisa dihubungi. Coba lagi nanti.";
+      $("#lyGoogle").hidden = false; menu(true);
     }
   }
-  var lf = +(localStorage.getItem("evolist.lf") || 28);
-  function setLf(v) { lf = Math.max(16, Math.min(64, v)); $("#lyBody").style.setProperty("--lf", lf + "px"); try { localStorage.setItem("evolist.lf", lf); } catch (e) {} }
-  setLf(lf);
-  $("#lyMin").onclick = function () { setLf(lf - 3); }; $("#lyPlus").onclick = function () { setLf(lf + 3); };
   $("#lySel").onchange = function (e) { showItem(+e.target.value); };
   $("#lyCopy").onclick = function () {
-    var t = $("#lyBody").textContent;
+    var t = $("#lyTxt").textContent;
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Tersalin"); }, function () { toast("Gagal menyalin"); });
   };
   $("#lyGoogle").onclick = function () {
