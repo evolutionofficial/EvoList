@@ -154,6 +154,11 @@ body.d-sm .chip{font-size:10px;padding:1px 7px;margin:0 3px 0 0}
 body.d-sm .tn{gap:2px}body.d-sm .tn i{height:9px;width:5px}
 body.d-sm input.chk,body.d-sm #chkAll{width:14px;height:14px}
 body.d-sm td{font-size:12px}
+.ltabs{display:flex;gap:6px;overflow-x:auto;padding:0 14px 8px;scrollbar-width:none}.ltabs::-webkit-scrollbar{display:none}
+.lt{flex:none;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:12px 12px 4px 4px;padding:8px 14px;font:800 14px 'Bricolage Grotesque',sans-serif;background:var(--card);border:1px solid var(--ln);border-bottom:3px solid var(--ln);color:var(--mut)}
+.lt.on{color:var(--fg);border-bottom-color:var(--acc);background:#2c2218}
+.lt.add{padding:8px 14px;color:var(--acc)}
+.lt small{margin-left:6px;font-weight:700;opacity:.7}
 </style>
 </head>
 <body>
@@ -167,6 +172,7 @@ body.d-sm td{font-size:12px}
   <button class="ic" id="bCat" type="button" aria-label="Kategori"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5h6l8 8-5.5 5.5-8-8z"/><circle cx="6.5" cy="7" r="1"/></svg></button>
   <button class="ic" id="bMore" type="button" aria-label="Import dan export"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 14v1.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V14"/></svg></button>
 </header>
+<nav class="ltabs" id="ltabs" aria-label="Daftar vokalis"></nav>
 <div class="tools">
   <input id="q" class="grow" type="search" placeholder="Cari…" autocomplete="off">
   <button class="ic" id="bView" type="button" aria-label="Tampilan"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h14M3 8.5h14M3 12.5h14M3 16.5h14"/></svg></button>
@@ -204,6 +210,22 @@ body.d-sm td{font-size:12px}
 </dialog>
 
 <!-- Sortir -->
+<dialog id="dNew">
+  <h2>Daftar baru</h2>
+  <div class="hint" style="margin:0 0 8px">Satu daftar untuk satu vokalis. Isinya terpisah, tidak bercampur dengan daftar lain.</div>
+  <input id="nlName" placeholder="Nama, mis. Vina" autocomplete="off">
+  <div class="r" style="margin-top:12px"><button id="nlEmpty" class="pri" type="button">Buat daftar kosong</button></div>
+  <div class="r" style="margin-top:8px"><button id="nlFile" type="button">Buat dari file .list…</button><input id="nlFileIn" type="file" accept=".list,.json,.txt,application/json,text/plain" hidden></div>
+  <div class="r" style="margin-top:12px;justify-content:flex-end"><button data-close type="button">Batal</button></div>
+</dialog>
+<dialog id="dList">
+  <h2>Daftar ini</h2>
+  <label>Nama</label>
+  <input id="dlName" autocomplete="off">
+  <div class="r" style="margin-top:8px"><button id="dlSave" class="pri" type="button">Simpan nama</button><button id="dlDup" type="button">Duplikat</button></div>
+  <div class="hint" id="dlInfo" style="margin-top:8px"></div>
+  <div class="r" style="margin-top:12px;justify-content:space-between"><button id="dlDel" class="dng" type="button">Hapus daftar</button><button data-close type="button">Tutup</button></div>
+</dialog>
 <dialog id="dView">
   <h2>Tampilan</h2>
   <div class="hint" style="margin:0 0 8px">Atur kerapatan daftar lagu.</div>
@@ -308,26 +330,31 @@ const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
+let R;
+const blankList=(id,name)=>({id,name,cats:[{id:"indo",name:"Indo"},{id:"eng",name:"English"}],songs:[],cols:{num:true,artist:true,title:true,key:true,genre:true,tension:true,cat:true},sorts:[{k:"created",dir:"desc"}],w:{}});
 let S = load();
 let ui = {tab:"all", q:"", sel:new Set(), edit:null};
 
+function fixList(d){
+  if(!Array.isArray(d.sorts)){ const [k,dir]=String(d.sort||"created:desc").split(":"); d.sorts=[{k,dir:dir||"asc"}]; }
+  d.w=d.w||{}; d.cols=d.cols||{num:true,artist:true,title:true,key:true,genre:true,tension:true,cat:true};
+  d.id=d.id||uid(); d.name=d.name||"Daftar 1"; return d;
+}
 function load(){
   try{
     const d = JSON.parse(localStorage.getItem(LS));
+    if(d && Array.isArray(d.lists) && d.lists.length){
+      d.lists.forEach(fixList); if(!d.lists.some(l=>l.id===d.active)) d.active=d.lists[0].id; R=d;
+      return R.lists.find(l=>l.id===R.active);
+    }
     if(d && Array.isArray(d.songs) && Array.isArray(d.cats)){
-      if(!Array.isArray(d.sorts)){ const [k,dir]=String(d.sort||"created:desc").split(":"); d.sorts=[{k,dir:dir||"asc"}]; }
-      d.w = d.w || {};
-      return d;
+      const dens=d.density; delete d.density; d.id="main"; d.name="Daftar 1"; fixList(d);
+      R={v:2,active:d.id,density:dens,lists:[d]}; return d;
     }
   }catch(e){}
-  return {
-    cats:[{id:"indo",name:"Indo"},{id:"eng",name:"English"}],
-    songs:[],
-    cols:{num:true,artist:true,title:true,key:true,genre:true,tension:true,cat:true},
-    sorts:[{k:"created",dir:"desc"}], w:{}
-  };
+  const l=blankList("main","Daftar 1"); R={v:2,active:l.id,lists:[l]}; return l;
 }
-function save(){ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} }
+function save(){ try{ localStorage.setItem(LS, JSON.stringify(R)); }catch(e){} }
 
 const catName = id => (S.cats.find(c=>c.id===id)||{}).name || "";
 const songCats = s => (s.cats||[]).map(catName).filter(Boolean);
@@ -357,6 +384,7 @@ function view(){
 }
 
 function render(){
+  renderLists();
   // tabs
   const cnt = id => S.songs.filter(s=>(s.cats||[]).includes(id)).length;
   $("#tabs").innerHTML =
@@ -367,8 +395,8 @@ function render(){
   $("#bSort").textContent = "⇅ " + (S.sorts.length ? S.sorts.map(s=>sname(s.k)+(s.dir==="desc"?" ▼":" ▲")).join(" › ") : "Sortir");
   // head
   const cols = COLS.filter(c=>c.fixed || S.cols[c.k]);
-  const f = DENS[S.density||"wide"].f;
-  document.body.classList.remove("d-mid","d-sm"); if(DENS[S.density||"wide"].c) document.body.classList.add(DENS[S.density].c);
+  const f = DENS[R.density||"wide"].f;
+  document.body.classList.remove("d-mid","d-sm"); if(DENS[R.density||"wide"].c) document.body.classList.add(DENS[R.density].c);
   const wd = k => S.w[k] || (k==="num" ? Math.max(34,Math.round(DEFW[k]*f)) : Math.round(DEFW[k]*f));
   const CHK = Math.round(DEFW.chk*f), EDT = Math.round(DEFW.edit*f);
   const total = cols.reduce((n,c)=>n+wd(c.k),CHK) + EDT;
@@ -402,6 +430,49 @@ function render(){
   $("#dlArtists").innerHTML = [...new Set(S.songs.map(s=>s.artist))].sort().map(a=>`<option value="${esc(a)}">`).join("");
 }
 
+function renderLists(){
+  $("#ltabs").innerHTML = R.lists.map(l=>`<button type="button" class="lt ${l.id===R.active?"on":""}" data-l="${l.id}">${esc(l.name)}<small>${l.songs.length}</small></button>`).join("") + `<button type="button" class="lt add" id="ltAdd" aria-label="Daftar baru">+ Baru</button>`;
+  const on=$("#ltabs .lt.on"); if(on&&on.scrollIntoView) on.scrollIntoView({inline:"nearest",block:"nearest"});
+}
+function switchList(id){
+  const l=R.lists.find(x=>x.id===id); if(!l) return;
+  R.active=id; S=l; ui.tab="all"; ui.sel.clear(); ui.q=""; $("#q").value=""; save(); render();
+  fsH=null; fsLoad().then(fsPaint);
+}
+function addList(name, d){
+  const l=blankList(uid(), (name||"").trim()||"Daftar "+(R.lists.length+1));
+  if(d){ l.cats=[]; }
+  R.lists.push(l); switchList(l.id);
+  if(d){ importData(d,""); if(!S.cats.length) S.cats=blankList().cats; save(); render(); }
+  return l;
+}
+$("#ltabs").onclick = e=>{
+  if(e.target.closest("#ltAdd")){ $("#nlName").value=""; $("#dNew").showModal(); return; }
+  const b=e.target.closest("[data-l]"); if(!b) return;
+  if(b.dataset.l===R.active){ $("#dlName").value=S.name; $("#dlInfo").textContent=S.songs.length+" lagu, "+S.cats.length+" kategori."; $("#dList").showModal(); }
+  else switchList(b.dataset.l);
+};
+$("#nlEmpty").onclick = ()=>{ addList($("#nlName").value); $("#dNew").close(); };
+$("#nlFile").onclick = ()=>$("#nlFileIn").click();
+$("#nlFileIn").onchange = async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  try{
+    const d=JSON.parse((await f.text()).replace(/^\ufeff/,""));
+    const n=(Array.isArray(d)?d:d.songs||[]).length; if(!n){ alert("File ini tidak berisi lagu."); return; }
+    const name=($("#nlName").value||"").trim() || (d.name&&String(d.name))|| f.name.replace(/\.(list|json|txt)$/i,"");
+    addList(name,d); $("#dNew").close(); toast(n+" lagu masuk ke daftar "+S.name);
+  }catch(err){ alert("File tidak bisa dibaca. Pastikan ini file .list dari EvoList."); }
+};
+$("#dlSave").onclick = ()=>{ const n=$("#dlName").value.trim(); if(!n){ toast("Nama kosong"); return; } S.name=n; save(); render(); $("#dList").close(); };
+$("#dlDup").onclick = ()=>{
+  const c=JSON.parse(JSON.stringify(S)); c.id=uid(); c.name=S.name+" (salinan)"; c.songs.forEach(s=>{ s.id=uid(); delete s.evl; });
+  R.lists.push(c); $("#dList").close(); switchList(c.id); toast("Daftar diduplikat");
+};
+$("#dlDel").onclick = ()=>{
+  if(R.lists.length<2){ alert("Ini satu-satunya daftar. Buat daftar lain dulu kalau mau menghapusnya."); return; }
+  if(!confirm('Hapus daftar "'+S.name+'" beserta '+S.songs.length+' lagunya? Ini tidak bisa dibatalkan.')) return;
+  const i=R.lists.findIndex(l=>l.id===R.active); R.lists.splice(i,1); $("#dList").close(); switchList(R.lists[Math.max(0,i-1)].id);
+};
 function toast(t){
   const e = document.createElement("div"); e.className="toast"; e.textContent=t;
   document.body.appendChild(e); setTimeout(()=>e.remove(),1800);
@@ -435,10 +506,10 @@ function renderSortDlg(){
 }
 $("#bSort").onclick = ()=>{ renderSortDlg(); $("#dSort").showModal(); };
 function renderViewDlg(){
-  $("#viewList").innerHTML = Object.entries(DENS).map(([k,v])=>`<button type="button" class="dv ${(S.density||"wide")===k?"pri":""}" data-v="${k}"><b>${v.l}</b><small>${v.d}</small></button>`).join("");
+  $("#viewList").innerHTML = Object.entries(DENS).map(([k,v])=>`<button type="button" class="dv ${(R.density||"wide")===k?"pri":""}" data-v="${k}"><b>${v.l}</b><small>${v.d}</small></button>`).join("");
 }
 $("#bView").onclick = ()=>{ renderViewDlg(); $("#dView").showModal(); };
-$("#viewList").onclick = e=>{ const b=e.target.closest("[data-v]"); if(!b) return; S.density=b.dataset.v; save(); renderViewDlg(); render(); };
+$("#viewList").onclick = e=>{ const b=e.target.closest("[data-v]"); if(!b) return; R.density=b.dataset.v; save(); renderViewDlg(); render(); };
 $("#sReset").onclick = ()=>{ S.sorts=[{k:"created",dir:"desc"}]; save(); renderSortDlg(); render(); };
 $("#dSort").addEventListener("click", e=>{
   const pre=e.target.closest("[data-pre]"), add=e.target.closest("[data-add]"), row=e.target.closest(".lv2");
@@ -603,7 +674,7 @@ $("#shWa").onclick = async ()=>{
 };
 
 /* ---------- import / export ---------- */
-$("#bMore").onclick = ()=>{ fsPaint();
+$("#bMore").onclick = ()=>{ $("#ioName").value=S.name; fsPaint();
   $("#ioCat").innerHTML = '<option value="">(tanpa kategori)</option>' + S.cats.map(c=>`<option value="${c.id}" ${c.id===ui.tab?"selected":""}>${esc(c.name)}</option>`).join("");
   $("#dIO").showModal();
 };
@@ -645,8 +716,8 @@ $("#ioList").onclick = ()=>{ download(listName()+".list", listJson(), "applicati
 const FSOK = typeof window.showSaveFilePicker==="function";
 const idb = (mode,fn)=>new Promise((res,rej)=>{ const o=indexedDB.open("evolist-fs",1); o.onupgradeneeded=()=>o.result.createObjectStore("h"); o.onerror=()=>rej(o.error);
   o.onsuccess=()=>{ try{ const t=o.result.transaction("h",mode), st=t.objectStore("h"), r=fn(st); t.oncomplete=()=>res(r&&r.result); t.onerror=()=>rej(t.error); }catch(e){ rej(e); } }; });
-let fsH=null, fsT=0;
-async function fsLoad(){ try{ fsH = await idb("readonly",s=>s.get("list")) || null; }catch(e){ fsH=null; } }
+let fsH=null, fsT=0; const fsKey=()=>"list:"+S.id;
+async function fsLoad(){ try{ fsH = await idb("readonly",s=>s.get(fsKey())) || (S.id==="main" ? await idb("readonly",s=>s.get("list")) : null) || null; }catch(e){ fsH=null; } }
 async function fsWrite(interactive){
   if(!fsH) return false;
   let perm = await fsH.queryPermission({mode:"readwrite"});
@@ -664,7 +735,7 @@ function fsPaint(){
 $("#fsAs").onclick = async ()=>{
   try{
     const h = await window.showSaveFilePicker({suggestedName:listName()+".list",types:[{description:"Daftar lagu EvoList",accept:{"application/octet-stream":[".list"]}}]});
-    fsH=h; try{ await idb("readwrite",s=>s.put(h,"list")); }catch(e){}
+    fsH=h; try{ await idb("readwrite",s=>s.put(h,fsKey())); }catch(e){}
     S.fsAuto=true; await fsWrite(true); save(); fsPaint(); toast("Tersimpan: "+h.name+" (update otomatis aktif)");
   }catch(e){ if(e&&e.name!=="AbortError") alert("Gagal menyimpan: "+(e.message||e)); }
 };
