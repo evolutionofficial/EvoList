@@ -22,8 +22,8 @@
       sb = window.supabase.createClient(CFG.URL, CFG.KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" }
       });
-      sb.auth.getSession().then(function (r) { user = r.data && r.data.session ? r.data.session.user : null; paintAcc(); });
-      sb.auth.onAuthStateChange(function (_e, ses) { user = ses ? ses.user : null; paintAcc(); });
+      sb.auth.getSession().then(function (r) { user = r.data && r.data.session ? r.data.session.user : null; paintAcc(); if (user) syncSoon(300); });
+      sb.auth.onAuthStateChange(function (ev, ses) { var was = user; user = ses ? ses.user : null; paintAcc(); if (user && (!was || ev === "SIGNED_IN")) syncSoon(300); });
     } catch (e) { sb = null; }
     return sb;
   }
@@ -204,6 +204,11 @@
   <h2>EvoLyric</h2>\
   <div id="acInfo" class="hint" style="margin:0 0 10px"></div>\
   <div class="r" id="acAuth"></div>\
+  <div id="acSync" hidden style="margin-top:12px">\
+    <div class="opt"><input type="checkbox" id="syOn"><label for="syOn">Sinkron daftar ke akunku (semua perangkat)</label></div>\
+    <div class="hint" id="syTxt" style="margin:4px 0 0"></div>\
+    <div class="r" style="margin-top:8px"><button id="syNow" type="button">Sinkron sekarang</button></div>\
+  </div>\
   <div id="acSend" hidden>\
     <label>Kirim lagu ke EvoLyric</label>\
     <div class="opt"><input type="radio" name="sw" id="swSel" value="sel"><label for="swSel">Yang dicentang (<span id="nSelA">0</span>)</label></div>\
@@ -372,6 +377,7 @@
   function refreshAcc() {
     $("#nSelA").textContent = ui.sel.size; $("#nViewA").textContent = view().length; $("#nAllA").textContent = S.songs.length;
     var old = $("#acUrl"); if (old) old.remove();
+    $("#acSync").hidden = !user; $("#syOn").checked = R.sync !== false; paintSync();
     if (user) {
       $("#acInfo").textContent = "Masuk sebagai " + (user.email || "akun Google") + ". Pakai akun yang sama dengan EvoLyric.";
       $("#acAuth").innerHTML = '<button id="acOut" type="button">Keluar</button><a class="lnk" href="' + CFG.APP + '" target="_blank" rel="noopener">Buka EvoLyric</a>';
@@ -429,6 +435,86 @@
     save(); render(); ctl.done = true; go.disabled = false; $("#swClose").textContent = "Tutup";
     if (res.miss.length) $("#swMiss").textContent = "Liriknya tidak ketemu (tidak dikirim): " + res.miss.map(function (s) { return s.title + (s.artist && s.artist !== "?" ? " – " + s.artist : ""); }).join("; ");
   };
+
+  /* ---------- cloud sync of EvoList's own lists (table evolist_lists, owner-only RLS; separate from EvoLyric songs) ---------- */
+  var syTimer = 0, syBusy = false, syMsg = "", syLast = 0, syAgain = false;
+  function payloadOf(l) { return { cats: l.cats, songs: l.songs, cols: l.cols, sorts: l.sorts, w: l.w }; }
+  function hashOf(l) {
+    var t = JSON.stringify(payloadOf(l)) + "|" + l.name, h = 5381;
+    for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+    return t.length + ":" + h;
+  }
+  function stamp(l) { var h = hashOf(l); if (l.h !== h) { l.h = h; l.ut = Date.now(); } }
+  function paintSync() {
+    var e = $("#syTxt"); if (!e) return;
+    e.textContent = R.sync === false ? "Sinkron mati. Daftar hanya tersimpan di perangkat ini." : (syMsg || (syLast ? "Terakhir sinkron " + new Date(syLast).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + "." : "Belum sinkron."));
+  }
+  function sOn() { return !!user && R.sync !== false && navigator.onLine !== false; }
+  function syncSoon(ms) { clearTimeout(syTimer); syTimer = setTimeout(runSync, ms == null ? 3000 : ms); }
+  function newUid() { return uuid().replace(/-/g, "").slice(0, 11); }
+  function cloneLocal(l, suffix) { var c = JSON.parse(JSON.stringify(l)); c.id = newUid(); c.name = l.name + suffix; c.ut = Date.now(); c.sat = 0; c.h = ""; c.songs.forEach(function (x) { x.id = newUid(); delete x.evl; }); return c; }
+  async function runSync() {
+    if (!sOn()) { paintSync(); return; }
+    if (syBusy) { syAgain = true; return; }
+    syBusy = true; syMsg = "Menyinkron…"; paintSync();
+    var activeId = R.active, changed = false;
+    try {
+      await needUser();
+      R.lists.forEach(function (l) { if (l.id === "main") { var old = l.id; l.id = newUid(); if (R.active === old) R.active = l.id; try { idb("readonly", function (st) { return st.get("list:" + old); }).then(function (hd) { if (hd) idb("readwrite", function (st) { return st.put(hd, "list:" + l.id); }); }); } catch (e) {} } });
+      var rr = await sb.from("evolist_lists").select("local_id,name,data,ut,deleted").eq("user_id", user.id);
+      if (rr.error) throw rr.error;
+      var rows = rr.data || [], inCloud = {};
+      // an untouched empty default list is dropped when the account already has lists
+      if (rows.some(function (x) { return !x.deleted; }) && R.lists.length === 1 && !R.lists[0].songs.length && !R.lists[0].sat) { R.lists = []; changed = true; }
+      R.lists.forEach(stamp);
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i]; inCloud[row.local_id] = row; var loc = R.lists.find(function (l) { return l.id === row.local_id; });
+        if (row.deleted) {
+          if (loc && loc.ut <= row.ut) { R.lists = R.lists.filter(function (l) { return l !== loc; }); changed = true; }
+          continue;
+        }
+        var d = row.data || {};
+        var build = function () { return { id: row.local_id, name: row.name, cats: d.cats || [], songs: d.songs || [], cols: d.cols || {}, sorts: d.sorts || [{ k: "created", dir: "desc" }], w: d.w || {}, ut: +row.ut, sat: +row.ut, h: "" }; };
+        if (!loc) { var nl = build(); nl.h = hashOf(nl); R.lists.push(nl); changed = true; continue; }
+        if (+row.ut > loc.ut) {
+          var dirty = loc.ut > (loc.sat || 0);
+          if (dirty && hashOf(loc) !== (function () { var t = build(); return hashOf(t); })()) {
+            if (confirm('Daftar "' + loc.name + '" berubah di perangkat ini dan di perangkat lain.\n\nOK = pakai versi dari akun (versi perangkat ini disimpan sebagai salinan).\nBatal = pakai versi perangkat ini.')) {
+              R.lists.push(cloneLocal(loc, " (salinan)"));
+            } else { continue; }
+          }
+          var rl = build(); rl.fs = loc.fs; Object.keys(loc).forEach(function (k) { if (/^fs/.test(k)) rl[k] = loc[k]; });
+          rl.h = hashOf(rl); R.lists[R.lists.indexOf(loc)] = rl; changed = true;
+        } else if (+row.ut === loc.ut) { loc.sat = loc.ut; }
+      }
+      // push what changed here
+      var ups = [];
+      R.lists.forEach(function (l) {
+        if (!inCloud[l.id] || l.ut > (l.sat || 0) || (inCloud[l.id] && inCloud[l.id].deleted)) ups.push({ user_id: user.id, local_id: l.id, name: l.name, data: payloadOf(l), ut: l.ut || Date.now(), deleted: false, updated_at: new Date().toISOString() });
+      });
+      (R.del || []).forEach(function (id) { ups.push({ user_id: user.id, local_id: id, name: "", data: {}, ut: Date.now(), deleted: true, updated_at: new Date().toISOString() }); });
+      for (var j = 0; j < ups.length; j += 5) {
+        var up = await sb.from("evolist_lists").upsert(ups.slice(j, j + 5), { onConflict: "user_id,local_id" });
+        if (up.error) throw up.error;
+      }
+      ups.forEach(function (u) { var l = R.lists.find(function (x) { return x.id === u.local_id; }); if (l) l.sat = u.ut; });
+      R.del = [];
+      if (!R.lists.length) { R.lists.push(blankList(newUid(), "Daftar 1")); changed = true; }
+      if (!R.lists.some(function (l) { return l.id === R.active; })) { R.active = R.lists[0].id; changed = true; }
+      if (R.active !== activeId || changed) { S = R.lists.find(function (l) { return l.id === R.active; }); ui.tab = "all"; ui.sel.clear(); }
+      else S = R.lists.find(function (l) { return l.id === R.active; }) || S;
+      syLast = Date.now(); syMsg = ""; _persist(); render();
+    } catch (e) {
+      syMsg = String(e && e.message) === "login" ? "Belum masuk." : "Gagal sinkron: " + ((e && e.message) || e);
+    } finally { syBusy = false; paintSync(); if (syAgain) { syAgain = false; syncSoon(2000); } }
+  }
+  var _persist = function () { try { localStorage.setItem(LS, JSON.stringify(R)); } catch (e) {} };
+  var _prevSave = save;
+  save = function () { _prevSave(); try { stamp(S); } catch (e) {} _persist(); if (sOn()) syncSoon(3000); };
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && sOn() && Date.now() - syLast > 60000) syncSoon(500); });
+  window.addEventListener("online", function () { syncSoon(1000); });
+  $("#syOn").onchange = function (e) { R.sync = e.target.checked; _persist(); paintSync(); if (R.sync) syncSoon(200); };
+  $("#syNow").onclick = function () { clearTimeout(syTimer); runSync(); };
 
   initClient();
 })();

@@ -481,7 +481,7 @@ $("#dlDup").onclick = ()=>{
 $("#dlDel").onclick = ()=>{
   if(R.lists.length<2){ alert("Ini satu-satunya daftar. Buat daftar lain dulu kalau mau menghapusnya."); return; }
   if(!confirm('Hapus daftar "'+S.name+'" beserta '+S.songs.length+' lagunya? Ini tidak bisa dibatalkan.')) return;
-  const i=R.lists.findIndex(l=>l.id===R.active); R.lists.splice(i,1); $("#dList").close(); switchList(R.lists[Math.max(0,i-1)].id);
+  const i=R.lists.findIndex(l=>l.id===R.active); (R.del=R.del||[]).push(R.active); R.lists.splice(i,1); $("#dList").close(); switchList(R.lists[Math.max(0,i-1)].id);
 };
 function toast(t){
   const e = document.createElement("div"); e.className="toast"; e.textContent=t;
