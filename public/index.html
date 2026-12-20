@@ -249,6 +249,7 @@ body.d-sm td{font-size:12px}
   <div class="opt"><input type="radio" name="sm" id="smCat" value="cat"><label for="smCat">Per kategori</label> <select id="shCat"></select></div>
   <div class="opt"><input type="checkbox" id="shKey" checked><label for="shKey">Sertakan nada dasar</label></div>
   <div class="opt"><input type="checkbox" id="shNum" checked><label for="shNum">Pakai nomor</label></div>
+  <div class="opt"><input type="checkbox" id="shGrp" checked><label for="shGrp">Kelompokkan per kategori</label></div>
   <label>Pratinjau (bisa diedit)</label>
   <textarea id="shText"></textarea>
   <div class="r" style="margin-top:12px;justify-content:flex-end">
@@ -265,6 +266,13 @@ body.d-sm td{font-size:12px}
   <div class="hint">Format baris: <code>Artis - Judul - Key</code> (Key boleh kosong; bisa juga dipisah tab atau |). Genre &amp; Tension bisa diisi dari JSON.</div>
   <label style="margin-top:14px">Simpan / bawa ke perangkat lain — file <code>.list</code></label>
   <div class="r"><input id="ioName" placeholder="Nama file, mis. Daftar Lagu Vina" style="flex:1;min-width:0"><button id="ioList" class="pri" type="button">Export .list</button></div>
+  <div id="fsBox" hidden>
+    <div class="r" style="margin-top:8px"><button id="fsAs" type="button">Simpan sebagai…</button><button id="fsUp" type="button" class="pri" hidden>Update file</button></div>
+    <div class="hint" id="fsInfo" style="margin-top:6px"></div>
+    <div class="opt" id="fsAutoRow" hidden><input type="checkbox" id="fsAuto"><label for="fsAuto">Update otomatis setiap ada perubahan</label></div>
+  </div>
+  <div class="hint" id="fsNo" hidden>Browser ini (mis. Safari di iPhone) tidak bisa menimpa file yang sama. Export membuat salinan baru; di iPhone pakai tombol Bagikan lalu pilih "Simpan ke Berkas" dan "Ganti" untuk menimpa file lama.</div>
+  <div class="r" style="margin-top:8px" id="shareFileRow" hidden><button id="ioShareF" type="button">Bagikan file .list</button></div>
   <div class="r" style="margin-top:8px"><button id="ioPick" type="button">Import file .list</button><span class="hint" style="margin:0">Lagu yang sama (artis + judul) dilewati.</span><input id="ioFile" type="file" accept=".list,.json,.txt,application/json,text/plain" hidden></div>
   <div class="r" style="margin-top:12px">
     <button id="ioExp">Export JSON</button><button id="ioCsv">Export CSV</button>
@@ -551,12 +559,22 @@ function shareList(){
   return r;
 }
 function sortRows(r){ r.sort((a,b)=>(a.artist+a.title).localeCompare(b.artist+b.title,"id")); }
+const clean = t => String(t??"").replace(/[\u266A-\u266F\u2713\u2714\uFFFD]/g,"").replace(/\s+/g," ").trim();
+const realArtist = s => { const a=clean(s.artist); return (!a || /^[?？]+$/.test(a)) ? "" : a; };
+function lineOf(s,useKey){
+  const p=[realArtist(s), clean(s.title)].filter(Boolean); const k=clean(s.key);
+  if(useKey && k) p.push(k);
+  return p.join(" - ");
+}
 function buildText(){
-  const useKey=$("#shKey").checked, useNum=$("#shNum").checked;
-  return shareList().map((s,i)=>{
-    const p=[s.artist,s.title]; if(useKey && s.key) p.push(s.key);
-    return (useNum?`${i+1}. `:"") + p.join(" - ");
-  }).join("\n");
+  const useKey=$("#shKey").checked, useNum=$("#shNum").checked, group=$("#shGrp").checked;
+  const rows=shareList();
+  const fmt=(arr)=>arr.map((s,i)=>(useNum?`${i+1}. `:"")+lineOf(s,useKey)).join("\n");
+  if(!group) return fmt(rows);
+  const order=[...S.cats.map(c=>c.id),"_"], buckets=new Map(order.map(id=>[id,[]]));
+  rows.forEach(s=>{ const id=(s.cats||[]).slice().sort((x,y)=>order.indexOf(x)-order.indexOf(y)).find(i=>buckets.has(i))||"_"; buckets.get(id).push(s); });
+  const name=id=>id==="_"?"Lainnya":(S.cats.find(c=>c.id===id)||{}).name;
+  return order.filter(id=>buckets.get(id).length).map(id=>`*${clean(name(id))}*\n`+fmt(buckets.get(id))).join("\n\n");
 }
 function refreshShare(){
   $("#nAll").textContent = view().length; $("#nSel").textContent = ui.sel.size;
@@ -580,7 +598,7 @@ $("#shWa").onclick = ()=>{
 };
 
 /* ---------- import / export ---------- */
-$("#bMore").onclick = ()=>{
+$("#bMore").onclick = ()=>{ fsPaint();
   $("#ioCat").innerHTML = '<option value="">(tanpa kategori)</option>' + S.cats.map(c=>`<option value="${c.id}" ${c.id===ui.tab?"selected":""}>${esc(c.name)}</option>`).join("");
   $("#dIO").showModal();
 };
@@ -612,12 +630,51 @@ function importData(d, defCat){
   });
   importData.skipped=skipped; return added;
 }
-$("#ioList").onclick = ()=>{
-  const name=($("#ioName").value||"").trim().replace(/[\\/:*?"<>|#%&{}$!'@+`=]+/g," ").replace(/\s+/g," ").trim()||"EvoList";
-  const data={app:"EvoList",format:1,name,exported:new Date().toISOString(),cats:S.cats,songs:S.songs.map(s=>{ const o={artist:s.artist,title:s.title,key:s.key,genre:s.genre,tension:s.tension,cats:s.cats}; if(s.note)o.note=s.note; if(s.lf)o.lf=s.lf; if(s.lsp)o.lsp=s.lsp; return o; })};
-  download(name+".list", JSON.stringify(data,null,1), "application/octet-stream");
-  toast(S.songs.length+" lagu di-export");
+function listName(){ return ($("#ioName").value||"").trim().replace(/[\\/:*?"<>|#%&{}$!'@+`=]+/g," ").replace(/\s+/g," ").trim()||"EvoList"; }
+function listJson(){
+  return JSON.stringify({app:"EvoList",format:1,name:listName(),exported:new Date().toISOString(),cats:S.cats,songs:S.songs.map(s=>{ const o={artist:s.artist,title:s.title,key:s.key,genre:s.genre,tension:s.tension,cats:s.cats}; if(s.note)o.note=s.note; if(s.lf)o.lf=s.lf; if(s.lsp)o.lsp=s.lsp; return o; })},null,1);
+}
+$("#ioList").onclick = ()=>{ download(listName()+".list", listJson(), "application/octet-stream"); toast(S.songs.length+" lagu di-export"); };
+
+/* simpan & update file .list yang sama (File System Access API: Chrome/Edge di komputer) */
+const FSOK = typeof window.showSaveFilePicker==="function";
+const idb = (mode,fn)=>new Promise((res,rej)=>{ const o=indexedDB.open("evolist-fs",1); o.onupgradeneeded=()=>o.result.createObjectStore("h"); o.onerror=()=>rej(o.error);
+  o.onsuccess=()=>{ try{ const t=o.result.transaction("h",mode), st=t.objectStore("h"), r=fn(st); t.oncomplete=()=>res(r&&r.result); t.onerror=()=>rej(t.error); }catch(e){ rej(e); } }; });
+let fsH=null, fsT=0;
+async function fsLoad(){ try{ fsH = await idb("readonly",s=>s.get("list")) || null; }catch(e){ fsH=null; } }
+async function fsWrite(interactive){
+  if(!fsH) return false;
+  let perm = await fsH.queryPermission({mode:"readwrite"});
+  if(perm!=="granted" && interactive) perm = await fsH.requestPermission({mode:"readwrite"});
+  if(perm!=="granted") return false;
+  const w = await fsH.createWritable(); await w.write(listJson()); await w.close(); S.fsAt=Date.now(); return true;
+}
+function fsPaint(){
+  const box=$("#fsBox"); if(!FSOK){ $("#fsNo").hidden=false; return; }
+  box.hidden=false; $("#fsUp").hidden=!fsH; $("#fsAutoRow").hidden=!fsH;
+  $("#fsAuto").checked=!!S.fsAuto;
+  $("#fsInfo").textContent = fsH ? `File terhubung: ${fsH.name}. "Update file" menimpa file ini, tanpa membuat salinan baru.` : "Pilih lokasi file sekali, setelah itu cukup tekan Update file.";
+  if(fsH) fsH.queryPermission({mode:"readwrite"}).then(p=>{ if(p!=="granted") $("#fsInfo").textContent += " Setelah browser dibuka ulang, tekan Update file sekali untuk mengaktifkan izin, lalu update otomatis jalan lagi."; }).catch(()=>{});
+}
+$("#fsAs").onclick = async ()=>{
+  try{
+    const h = await window.showSaveFilePicker({suggestedName:listName()+".list",types:[{description:"Daftar lagu EvoList",accept:{"application/octet-stream":[".list"]}}]});
+    fsH=h; try{ await idb("readwrite",s=>s.put(h,"list")); }catch(e){}
+    S.fsAuto=true; await fsWrite(true); save(); fsPaint(); toast("Tersimpan: "+h.name+" (update otomatis aktif)");
+  }catch(e){ if(e&&e.name!=="AbortError") alert("Gagal menyimpan: "+(e.message||e)); }
 };
+$("#fsUp").onclick = async ()=>{
+  try{ if(await fsWrite(true)){ save(); toast("File diperbarui ("+S.songs.length+" lagu)"); } else alert("Izin menulis ke file belum diberikan."); }
+  catch(e){ alert("Gagal memperbarui file. Coba Simpan sebagai… lagi.\n"+(e.message||e)); }
+};
+$("#fsAuto").onchange = e=>{ S.fsAuto=e.target.checked; save(); };
+const _save=save;
+save = function(){ _save(); if(S.fsAuto && fsH){ clearTimeout(fsT); fsT=setTimeout(()=>{ fsWrite(false).catch(()=>{}); },1500); } };
+if(navigator.canShare && navigator.canShare({files:[new File(["x"],"x.list",{type:"application/octet-stream"})]})) $("#shareFileRow").hidden=false;
+$("#ioShareF").onclick = async ()=>{
+  try{ await navigator.share({files:[new File([listJson()],listName()+".list",{type:"application/octet-stream"})]}); }catch(e){ if(e&&e.name!=="AbortError") alert("Tidak bisa membagikan file: "+(e.message||e)); }
+};
+fsLoad().then(fsPaint);
 $("#ioPick").onclick = ()=>$("#ioFile").click();
 $("#ioFile").onchange = async e=>{
   const f=e.target.files[0]; e.target.value=""; if(!f) return;
