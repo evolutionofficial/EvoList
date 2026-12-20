@@ -22,7 +22,9 @@ html,body{margin:0;min-height:100%;-webkit-text-size-adjust:100%;overscroll-beha
 body{background:var(--bg);color:var(--fg);font:16px/1.45 'Atkinson Hyperlegible',system-ui,sans-serif;-webkit-tap-highlight-color:transparent;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
 button,input,select,textarea{font:inherit;color:inherit}
 [hidden]{display:none!important}
-#app{max-width:960px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+#app{max-width:960px;margin:0 auto;height:100%;display:flex;flex-direction:column;overflow:hidden}
+html,body{height:100%}body{height:100dvh;box-sizing:border-box;overflow:hidden}
+.hd,.ltabs,.tools,.tabs{flex:none}
 .sp{flex:1}.mut{color:var(--mut)}
 .hd{display:flex;align-items:center;gap:8px;padding:10px 14px;min-height:56px}
 .hd h1{margin:0;flex:1;display:flex;align-items:center;gap:11px;font:800 21px/1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.02em}
@@ -50,8 +52,8 @@ label{display:block;font:700 12px/1 'Bricolage Grotesque',system-ui,sans-serif;l
 .tab{white-space:nowrap;padding:8px 14px;color:var(--mut)}
 .tab.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
 .tab .n{margin-left:6px;font-size:12px;opacity:.75}
-main{flex:1;padding:4px 14px 110px}
-.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--ln);border-radius:18px}
+main{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 14px 0}
+.wrap{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--card);border:1px solid var(--ln);border-radius:18px}
 table{border-collapse:collapse;width:100%;table-layout:fixed}
 input.chk,#chkAll{width:18px;height:18px}
 th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--ln);white-space:nowrap}
@@ -62,7 +64,7 @@ td.t,td.a{white-space:normal;overflow-wrap:anywhere}
 td.t{font:800 16px/1.2 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.01em}
 td.a{font:700 13px/1.2 'Bricolage Grotesque',system-ui,sans-serif}
 th{background:var(--card);font:700 12px/1 'Bricolage Grotesque',system-ui,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;cursor:pointer;user-select:none}
-th{position:relative;overflow:hidden;text-overflow:ellipsis}
+th{position:sticky;top:0;z-index:3;overflow:hidden;text-overflow:ellipsis}
 th.nosort{cursor:default}
 .rz{position:absolute;top:0;right:0;bottom:0;width:14px;cursor:col-resize;touch-action:none;z-index:2}
 .rz::after{content:'';position:absolute;top:25%;bottom:25%;right:6px;width:2px;border-radius:2px;background:var(--ln)}
@@ -180,7 +182,7 @@ body.d-sm td{font-size:12px}
 </div>
 <nav class="tabs" id="tabs"></nav>
 <main>
-  <div class="wrap"><table><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  <div class="wrap"><table><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody></table><div style="height:96px"></div></div>
   <div id="empty" class="empty" hidden>Belum ada lagu. Tekan <b>+ Lagu</b> atau import dari tombol unduh di atas.</div>
 </main>
 </div>
