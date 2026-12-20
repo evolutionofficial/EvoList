@@ -453,7 +453,7 @@
       var g = G; G = null; clearTimeout(g.h);
       if (g.boost) { boost = 0; return; }
       if (g.sp) { hudHide(); persist(); return; }
-      if (!cancel && !g.mv && performance.now() - g.t < 600 && (curItems[curIdx] || evLE.length)) setPlay(!playing);
+      if (!cancel && !g.mv && performance.now() - g.t < 600 && $("#lyTxt").classList.contains("evl") && evLE.length) setPlay(!playing);
     }
     Ly.addEventListener("pointerup", function (e) { end(e, false); });
     Ly.addEventListener("pointercancel", function (e) { end(e, true); });
@@ -469,7 +469,7 @@
     $("#lyTxt").classList.remove("evl"); $("#lyTxt").textContent = it ? it.lyrics : ""; $("#lyEdit").textContent = "Edit di EvoLyric";
     $("#lyCopy").hidden = !it; $("#lySave").hidden = !it; $("#lyEdit").hidden = !it; $("#lyOpen").hidden = !it;
     $("#lyBody").scrollTop = 0; pos = 0;
-    if (it) setMsg(it.synced ? "Lirik ini bertanda waktu (LRC), ditampilkan tanpa tanda waktu." : "");
+    if (it) setMsg("Pratinjau dari LRCLIB. Auto-scroll hanya untuk lagu yang sudah ada di EvoLyric: simpan dulu ke EvoLyric." + (it.synced ? " (Lirik ini bertanda waktu, ditampilkan tanpa waktu.)" : ""));
   }
   async function openLyrics(id) {
     var s = S.songs.find(function (x) { return x.id === id; }); if (!s) return;
