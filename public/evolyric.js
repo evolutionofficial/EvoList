@@ -188,13 +188,13 @@
 
   document.body.insertAdjacentHTML("beforeend", '\
 <dialog id="dLyr">\
-  <h2 id="lyT"></h2><div class="hint" id="lyA" style="margin:0 0 8px"></div>\
+  <div class="lh"><h2 id="lyT"></h2><div class="hint" id="lyA" style="margin:2px 0 0"></div></div>\
   <div id="lyVer" class="r" hidden><select id="lySel" aria-label="Versi lirik"></select></div>\
   <div id="lyBody" class="lyr"></div>\
   <div id="lyMsg" class="hint"></div>\
-  <div class="r" style="margin-top:12px;justify-content:flex-end">\
-    <button data-close type="button">Tutup</button><button id="lyCopy" type="button">Salin</button>\
-    <button id="lyGoogle" type="button">Cari di Google</button><button id="lySave" type="button">Simpan ke EvoLyric</button><button id="lyEdit" class="pri" type="button">Edit di EvoLyric</button>\
+  <div class="lf">\
+    <button data-close type="button">Tutup</button><button id="lyMin" type="button" aria-label="Perkecil">A−</button><button id="lyPlus" type="button" aria-label="Perbesar">A+</button><button id="lyCopy" type="button">Salin</button>\
+    <button id="lyGoogle" type="button">Cari di Google</button><button id="lySave" type="button">Simpan</button><button id="lyEdit" class="pri" type="button">Edit di EvoLyric</button>\
   </div>\
 </dialog>\
 <dialog id="dAcc">\
@@ -242,6 +242,10 @@
       $("#lyGoogle").hidden = false;
     }
   }
+  var lf = +(localStorage.getItem("evolist.lf") || 28);
+  function setLf(v) { lf = Math.max(16, Math.min(64, v)); $("#lyBody").style.setProperty("--lf", lf + "px"); try { localStorage.setItem("evolist.lf", lf); } catch (e) {} }
+  setLf(lf);
+  $("#lyMin").onclick = function () { setLf(lf - 3); }; $("#lyPlus").onclick = function () { setLf(lf + 3); };
   $("#lySel").onchange = function (e) { showItem(+e.target.value); };
   $("#lyCopy").onclick = function () {
     var t = $("#lyBody").textContent;
