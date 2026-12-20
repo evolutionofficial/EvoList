@@ -312,13 +312,13 @@
     evLE = buildLines(t, ent.lyr, ent.col); evAnn = ent.ann || [];
     var L = $("#lyBody"); if (keep) { L.scrollTop = y; pos = y; } else { L.scrollTop = 0; pos = 0; }
     requestAnimationFrame(annDraw);
-    $("#lyCopy").hidden = false; $("#lySave").hidden = true; $("#lyEdit").hidden = false; $("#lySel").hidden = true; $("#lyGoogle").hidden = true;
+    $("#lyCopy").hidden = false; $("#lySave").hidden = true; $("#lyEdit").hidden = false; $("#lyOpen").hidden = false; $("#lySel").hidden = true; $("#lyGoogle").hidden = true;
     $("#lyEdit").textContent = "Edit di EvoLyric";
     setMsg("Lirik dari EvoLyric-mu. Edit di EvoLyric, lalu kembali ke sini: otomatis diperbarui.");
     if (!keep) menu(false);
   }
-  function evEditUrl(s) {
-    var q = "?evt=" + encodeURIComponent(s.title) + (s.artist && s.artist !== "?" ? "&eva=" + encodeURIComponent(s.artist) : "");
+  function evEditUrl(s, play) {
+    var q = (play ? "?evm=play&evt=" : "?evt=") + encodeURIComponent(s.title) + (s.artist && s.artist !== "?" ? "&eva=" + encodeURIComponent(s.artist) : "");
     return CFG.APP + "/" + (s.evlId ? "?evedit=" + encodeURIComponent(s.evlId) + "&" + q.slice(1) : q);
   }
   function evPend() { try { localStorage.setItem(EVP_K, String(Date.now())); } catch (e) {} }
@@ -349,6 +349,7 @@
     <button id="lyCopy" type="button">Salin lirik</button>\
     <button id="lyGoogle" type="button">Cari di Google</button>\
     <button id="lySave" type="button">Simpan ke EvoLyric</button>\
+    <button id="lyOpen" type="button">Buka di EvoLyric</button>\
     <button id="lyEdit" class="pri" type="button">Edit di EvoLyric</button>\
     <div id="lyMsg" class="hint"></div>\
   </div>\
@@ -452,7 +453,7 @@
       var g = G; G = null; clearTimeout(g.h);
       if (g.boost) { boost = 0; return; }
       if (g.sp) { hudHide(); persist(); return; }
-      if (!cancel && !g.mv && performance.now() - g.t < 600 && curItems[curIdx]) setPlay(!playing);
+      if (!cancel && !g.mv && performance.now() - g.t < 600 && (curItems[curIdx] || evLE.length)) setPlay(!playing);
     }
     Ly.addEventListener("pointerup", function (e) { end(e, false); });
     Ly.addEventListener("pointercancel", function (e) { end(e, true); });
@@ -466,7 +467,7 @@
   function showItem(i) {
     curIdx = i; var it = curItems[i];
     $("#lyTxt").classList.remove("evl"); $("#lyTxt").textContent = it ? it.lyrics : ""; $("#lyEdit").textContent = "Edit di EvoLyric";
-    $("#lyCopy").hidden = !it; $("#lySave").hidden = !it; $("#lyEdit").hidden = !it;
+    $("#lyCopy").hidden = !it; $("#lySave").hidden = !it; $("#lyEdit").hidden = !it; $("#lyOpen").hidden = !it;
     $("#lyBody").scrollTop = 0; pos = 0;
     if (it) setMsg(it.synced ? "Lirik ini bertanda waktu (LRC), ditampilkan tanpa tanda waktu." : "");
   }
@@ -476,7 +477,7 @@
     font = s.lf || 32; speed = s.lsp || 5; $("#lyTxt").style.fontSize = font + "px"; setSpeed(speed);
     $("#lyT").textContent = s.title; $("#lyA").textContent = s.artist && s.artist !== "?" ? s.artist : "";
     $("#lySel").hidden = true; $("#lyTxt").textContent = "Mencari lirik…"; $("#lyMsg").textContent = ""; menu(false);
-    $("#lyCopy").hidden = true; $("#lySave").hidden = true; $("#lyEdit").hidden = true; $("#lyGoogle").hidden = true;
+    $("#lyCopy").hidden = true; $("#lySave").hidden = true; $("#lyEdit").hidden = true; $("#lyOpen").hidden = true; $("#lyGoogle").hidden = true;
     $("#lyBody").scrollTop = 0; pos = 0;
     $("#dLyr").showModal(); initClient(); lockWake(true);
     var ent = s.evl ? evcGet()[s.id] : null;
@@ -502,7 +503,7 @@
   $("#lyGoogle").onclick = function () {
     window.open("https://www.google.com/search?q=" + encodeURIComponent("lirik " + cur.title + " " + (cur.artist !== "?" ? cur.artist : "")), "_blank");
   };
-  async function saveCur(openAfter) {
+  async function saveCur(openAfter, play) {
     var it = curItems[curIdx]; if (!it || !cur) return;
     var b1 = $("#lySave"), b2 = $("#lyEdit"); b1.disabled = b2.disabled = true;
     var win = openAfter ? window.open("", "_blank") : null;
@@ -518,12 +519,16 @@
       if (String(e && e.message) === "login") setMsg("Masuk dulu dengan Google lewat tombol akun di atas, supaya lagunya masuk ke akun EvoLyric-mu.", true);
       else setMsg("Gagal menyimpan: " + ((e && e.message) || e), true);
     } finally { b1.disabled = b2.disabled = false; }
-    if (win) { if (done) win.location = evEditUrl(cur); else win.close(); }
+    if (win) { if (done) win.location = evEditUrl(cur, play); else win.close(); }
   }
   $("#lySave").onclick = function () { saveCur(false); };
   $("#lyEdit").onclick = function () {
     if (cur && cur.evl && evcGet()[cur.id]) { evPend(); window.open(evEditUrl(cur), "_blank"); menu(false); return; }
     saveCur(true);
+  };
+  $("#lyOpen").onclick = function () {
+    if (cur && cur.evl && evcGet()[cur.id]) { evPend(); window.open(evEditUrl(cur, true), "_blank"); menu(false); return; }
+    saveCur(true, true);
   };
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-lyr]");
