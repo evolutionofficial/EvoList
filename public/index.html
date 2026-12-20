@@ -52,13 +52,25 @@ label{display:block;font:700 12px/1 'Bricolage Grotesque',system-ui,sans-serif;l
 .tab .n{margin-left:6px;font-size:12px;opacity:.75}
 main{flex:1;padding:4px 14px 110px}
 .wrap{overflow-x:auto;background:var(--card);border:1px solid var(--ln);border-radius:18px}
-table{border-collapse:collapse;width:100%}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
 input.chk,#chkAll{width:18px;height:18px}
 th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--ln);white-space:nowrap}
-td.t,td.a{white-space:normal;min-width:96px}
-td.a,td.t{font:800 16px/1.2 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.01em}
+td{overflow:hidden;text-overflow:ellipsis}
+th:first-child,td:first-child{padding-left:12px;padding-right:0;text-overflow:clip}
+td.num{padding-left:4px;padding-right:4px}
+td.t,td.a{white-space:normal;overflow-wrap:anywhere}
+td.t{font:800 16px/1.2 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.01em}
+td.a{font:700 13px/1.2 'Bricolage Grotesque',system-ui,sans-serif}
 th{background:var(--card);font:700 12px/1 'Bricolage Grotesque',system-ui,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;cursor:pointer;user-select:none}
+th{position:relative;overflow:hidden;text-overflow:ellipsis}
 th.nosort{cursor:default}
+.rz{position:absolute;top:0;right:0;bottom:0;width:14px;cursor:col-resize;touch-action:none;z-index:2}
+.rz::after{content:'';position:absolute;top:25%;bottom:25%;right:6px;width:2px;border-radius:2px;background:var(--ln)}
+.rz:hover::after,.rz.on::after{background:var(--acc)}
+.lv{display:flex;gap:8px;align-items:center;margin:8px 0}
+.lv .n{color:var(--acc);font:800 15px/1 'Bricolage Grotesque',system-ui,sans-serif;width:18px;text-align:center;flex:none}
+.lv select{flex:1;min-width:0;text-align:left;padding-left:12px}
+#bSort{white-space:nowrap;max-width:48%;overflow:hidden;text-overflow:ellipsis;height:42px;border-radius:12px;padding:0 14px}
 th[data-s]:not(.nosort):hover{color:var(--acc)}
 tr:last-child td{border-bottom:0}
 tr.sel td{background:#2c2218}
@@ -103,11 +115,11 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 </header>
 <div class="tools">
   <input id="q" class="grow" type="search" placeholder="Cari…" autocomplete="off">
-  <select id="sort" class="fld" aria-label="Urutkan"></select>
+  <button id="bSort" type="button" aria-label="Urutkan"></button>
 </div>
 <nav class="tabs" id="tabs"></nav>
 <main>
-  <div class="wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  <div class="wrap"><table><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
   <div id="empty" class="empty" hidden>Belum ada lagu. Tekan <b>+ Lagu</b> atau import dari tombol unduh di atas.</div>
 </main>
 </div>
@@ -134,6 +146,17 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
       <span><button type="button" data-close>Batal</button> <button class="pri" id="fSave">Simpan</button></span>
     </div>
   </form>
+</dialog>
+
+<!-- Sortir -->
+<dialog id="dSort">
+  <h2>Sortir</h2>
+  <div class="hint" style="margin:0 0 6px">Urutan dari atas: sortir pertama dipakai dulu, sisanya merapikan yang sama. Contoh: Kategori lalu Judul.</div>
+  <div id="sortList"></div>
+  <div class="r" style="margin-top:12px;justify-content:space-between">
+    <button id="sAdd" type="button">+ Tambah sortir</button>
+    <span><button id="sReset" type="button">Reset</button> <button class="pri" data-close type="button">Selesai</button></span>
+  </div>
 </dialog>
 
 <!-- Kolom -->
@@ -194,13 +217,16 @@ const COLS = [
   {k:"tension",l:"Tension",fixed:false},
   {k:"cat",l:"Kategori",fixed:false}
 ];
-const SORTS = [
-  ["created:desc","Terbaru"],["created:asc","Terlama"],
-  ["artist:asc","Artis A–Z"],["artist:desc","Artis Z–A"],
-  ["title:asc","Judul A–Z"],["title:desc","Judul Z–A"],
-  ["tension:desc","Tension tinggi"],["tension:asc","Tension rendah"],
-  ["genre:asc","Genre A–Z"],["cat:asc","Bahasa/Kategori A–Z"],["key:asc","Key A–Z"]
+const SORTCOLS = [
+  ["created","Waktu input",["Terlama dulu","Terbaru dulu"]],
+  ["title","Judul",["A–Z","Z–A"]],
+  ["artist","Artis",["A–Z","Z–A"]],
+  ["cat","Kategori",["Urutan kategori","Kebalikan"]],
+  ["genre","Genre",["A–Z","Z–A"]],
+  ["tension","Tension",["Rendah ke tinggi","Tinggi ke rendah"]],
+  ["key","Key",["A–Z","Z–A"]]
 ];
+const DEFW = {chk:38,num:40,title:150,artist:120,key:80,genre:110,tension:104,cat:140,edit:56};
 const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -211,13 +237,17 @@ let ui = {tab:"all", q:"", sel:new Set(), edit:null};
 function load(){
   try{
     const d = JSON.parse(localStorage.getItem(LS));
-    if(d && Array.isArray(d.songs) && Array.isArray(d.cats)) return d;
+    if(d && Array.isArray(d.songs) && Array.isArray(d.cats)){
+      if(!Array.isArray(d.sorts)){ const [k,dir]=String(d.sort||"created:desc").split(":"); d.sorts=[{k,dir:dir||"asc"}]; }
+      d.w = d.w || {};
+      return d;
+    }
   }catch(e){}
   return {
     cats:[{id:"indo",name:"Indo"},{id:"eng",name:"English"}],
     songs:[],
     cols:{num:true,artist:true,title:true,key:true,genre:true,tension:true,cat:true},
-    sort:"created:desc"
+    sorts:[{k:"created",dir:"desc"}], w:{}
   };
 }
 function save(){ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} }
@@ -232,16 +262,19 @@ function view(){
     if(q && !(s.artist+" "+s.title+" "+(s.genre||"")).toLowerCase().includes(q)) return false;
     return true;
   });
-  const [k,d] = S.sort.split(":"), m = d==="desc"?-1:1;
-  const val = s => k==="cat" ? songCats(s).join(", ").toLowerCase()
+  const catIdx = s => { const i=(s.cats||[]).map(id=>S.cats.findIndex(c=>c.id===id)).filter(i=>i>=0); return i.length?Math.min(...i):999; };
+  const val = (s,k) => k==="cat" ? catIdx(s)
     : k==="tension" ? (s.tension? +s.tension : 0)
     : k==="created" ? s.created
     : String(s[k]||"").toLowerCase();
+  const lv = S.sorts.length ? S.sorts : [{k:"created",dir:"desc"}];
   r.sort((a,b)=>{
-    const x=val(a), y=val(b);
-    let c = typeof x==="number" ? x-y : x.localeCompare(y,"id");
-    if(c===0) c = (a.artist+a.title).localeCompare(b.artist+b.title,"id");
-    return c*m;
+    for(const {k,dir} of lv){
+      const x=val(a,k), y=val(b,k);
+      const c = typeof x==="number" ? x-y : x.localeCompare(y,"id");
+      if(c) return dir==="desc"?-c:c;
+    }
+    return (a.artist+a.title).localeCompare(b.artist+b.title,"id") || a.created-b.created;
   });
   return r;
 }
@@ -252,17 +285,20 @@ function render(){
   $("#tabs").innerHTML =
     `<button class="tab ${ui.tab==="all"?"on":""}" data-t="all">Semua<span class="n">${S.songs.length}</span></button>` +
     S.cats.map(c=>`<button class="tab ${ui.tab===c.id?"on":""}" data-t="${c.id}">${esc(c.name)}<span class="n">${cnt(c.id)}</span></button>`).join("");
-  // sort select
-  const sv = S.sort;
-  $("#sort").innerHTML = SORTS.map(([v,l])=>`<option value="${v}" ${v===sv?"selected":""}>${l}</option>`).join("");
+  // sort button
+  const sname = k => (SORTCOLS.find(c=>c[0]===k)||[k,k])[1];
+  $("#bSort").textContent = "⇅ " + (S.sorts.length ? S.sorts.map(s=>sname(s.k)+(s.dir==="desc"?" ▼":" ▲")).join(" › ") : "Sortir");
   // head
   const cols = COLS.filter(c=>c.fixed || S.cols[c.k]);
-  const [sk,sd] = S.sort.split(":");
-  $("#thead").innerHTML = `<tr><th class="nosort" style="width:1%"><input type="checkbox" id="chkAll" title="Pilih semua"></th>` +
+  const wd = k => S.w[k] || DEFW[k];
+  const total = cols.reduce((n,c)=>n+wd(c.k),DEFW.chk) + DEFW.edit;
+  $("table").style.minWidth = total+"px";
+  $("#cg").innerHTML = `<col style="width:${DEFW.chk}px">` + cols.map(c=>`<col data-k="${c.k}" style="width:${wd(c.k)}px">`).join("") + `<col>`;
+  $("#thead").innerHTML = `<tr><th class="nosort"><input type="checkbox" id="chkAll" title="Pilih semua"></th>` +
     cols.map(c=>{
-      const on = sk===c.k;
-      const arrow = on ? (sd==="asc"?" ▲":" ▼") : "";
-      return `<th data-s="${c.k}" ${c.k==="num"?'class="nosort"':""}>${c.l}${arrow}</th>`;
+      const i = S.sorts.findIndex(s=>s.k===c.k);
+      const arrow = i>=0 ? (S.sorts[i].dir==="asc"?" ▲":" ▼") + (S.sorts.length>1?`<sup>${i+1}</sup>`:"") : "";
+      return `<th data-s="${c.k}" ${c.k==="num"?'class="nosort"':""}>${c.l}${arrow}<span class="rz" data-rz="${c.k}"></span></th>`;
     }).join("") + `<th class="nosort"></th></tr>`;
   // body
   const rows = view();
@@ -294,15 +330,61 @@ function toast(t){
 /* ---------- events ---------- */
 $("#tabs").onclick = e=>{ const b=e.target.closest("[data-t]"); if(b){ ui.tab=b.dataset.t; render(); } };
 $("#q").oninput = e=>{ ui.q=e.target.value; render(); };
-$("#sort").onchange = e=>{ S.sort=e.target.value; save(); render(); };
+/* sortir bertingkat */
+function dirLabels(k){ return (SORTCOLS.find(c=>c[0]===k)||[0,0,["Naik","Turun"]])[2]; }
+function renderSortDlg(){
+  $("#sortList").innerHTML = S.sorts.map((s,i)=>`<div class="lv" data-i="${i}"><span class="n">${i+1}</span>
+    <select data-f="k">${SORTCOLS.map(c=>`<option value="${c[0]}" ${c[0]===s.k?"selected":""}>${c[1]}</option>`).join("")}</select>
+    <select data-f="dir">${dirLabels(s.k).map((l,j)=>`<option value="${j?"desc":"asc"}" ${(j?"desc":"asc")===s.dir?"selected":""}>${l}</option>`).join("")}</select>
+    <button class="sm dng" data-x type="button" aria-label="Hapus">✕</button></div>`).join("") || '<div class="hint">Belum ada sortir.</div>';
+  $("#sAdd").hidden = S.sorts.length >= SORTCOLS.length;
+}
+$("#bSort").onclick = ()=>{ renderSortDlg(); $("#dSort").showModal(); };
+$("#sAdd").onclick = ()=>{
+  const free = SORTCOLS.find(c=>!S.sorts.some(s=>s.k===c[0])); if(!free) return;
+  S.sorts.push({k:free[0],dir:"asc"}); save(); renderSortDlg(); render();
+};
+$("#sReset").onclick = ()=>{ S.sorts=[{k:"created",dir:"desc"}]; save(); renderSortDlg(); render(); };
+$("#sortList").onchange = e=>{
+  const row=e.target.closest(".lv"); if(!row) return; const s=S.sorts[+row.dataset.i];
+  if(e.target.dataset.f==="k"){
+    const other = S.sorts.findIndex((x,j)=>x.k===e.target.value && j!==+row.dataset.i);
+    if(other>=0){ S.sorts.splice(other,1); }
+    s.k=e.target.value; s.dir = e.target.value==="tension"?"desc":"asc";
+    renderSortDlg();
+  } else s.dir=e.target.value;
+  save(); render();
+};
+$("#sortList").onclick = e=>{
+  if(!e.target.closest("[data-x]")) return;
+  S.sorts.splice(+e.target.closest(".lv").dataset.i,1); save(); renderSortDlg(); render();
+};
+
+/* ubah lebar kolom */
+$("#thead").addEventListener("pointerdown", e=>{
+  const g=e.target.closest(".rz"); if(!g) return;
+  e.preventDefault(); e.stopPropagation();
+  const k=g.dataset.rz, col=document.querySelector(`#cg col[data-k="${k}"]`), startX=e.clientX, w0=col.offsetWidth;
+  g.classList.add("on"); g.setPointerCapture(e.pointerId);
+  const mv=ev=>{
+    const w=Math.max(44,Math.round(w0+ev.clientX-startX));
+    col.style.width=w+"px"; S.w[k]=w;
+    const t=[...document.querySelectorAll("#cg col")].reduce((n,c)=>n+(parseInt(c.style.width)||0),DEFW.edit);
+    $("table").style.minWidth=t+"px";
+  };
+  const up=()=>{ g.classList.remove("on"); g.removeEventListener("pointermove",mv); g.removeEventListener("pointerup",up); g.removeEventListener("pointercancel",up); save(); };
+  g.addEventListener("pointermove",mv); g.addEventListener("pointerup",up); g.addEventListener("pointercancel",up);
+});
 $("#thead").onclick = e=>{
   if(e.target.id==="chkAll"){
     const rows=view(); if(e.target.checked) rows.forEach(s=>ui.sel.add(s.id)); else rows.forEach(s=>ui.sel.delete(s.id));
     render(); return;
   }
+  if(e.target.closest(".rz")) return;
   const th=e.target.closest("th[data-s]"); if(!th||th.classList.contains("nosort")) return;
-  const k=th.dataset.s; const [ck,cd]=S.sort.split(":");
-  S.sort = k + ":" + (ck===k ? (cd==="asc"?"desc":"asc") : (k==="tension"?"desc":"asc"));
+  const k=th.dataset.s, i=S.sorts.findIndex(s=>s.k===k);
+  if(i>=0) S.sorts[i].dir = S.sorts[i].dir==="asc"?"desc":"asc";
+  else S.sorts=[{k,dir:k==="tension"?"desc":"asc"}];
   save(); render();
 };
 $("#tbody").onclick = e=>{
