@@ -118,6 +118,16 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 .lyr::after{content:"";display:block;height:70vh}
 #lyHud{position:absolute;top:80px;left:50%;transform:translateX(-50%);background:rgba(34,28,23,.92);border:1px solid var(--ln);border-radius:18px;padding:10px 22px;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
 #lyHud.on{opacity:1}#lyHud small{display:block;color:var(--mut);font-size:11px}#lyHud b{font:800 34px 'Bricolage Grotesque',sans-serif;color:var(--acc)}
+button.lyb.ev{color:var(--acc);opacity:1;font-weight:700}
+#bEvl{white-space:nowrap}#bEvl .evn{color:var(--acc)}#bEvl.busy{opacity:.55}
+#lyTxt{position:relative}
+#lyTxt.evl{white-space:normal}
+#lyTxt .es{font-size:.6em;font-weight:700;margin:1.1em 0 .2em;text-align:center}#lyTxt .es:first-child{margin-top:0}#lyTxt .es .gt{margin-left:.8em;font-size:.95em}
+#lyTxt .el{line-height:1.45;white-space:pre-wrap;text-align:center;font-weight:700}
+#lyTxt .en{line-height:1.3;white-space:pre-wrap;max-width:100%}
+#lyTxt mark{color:inherit;border-radius:.2em;padding:0 .08em}
+.elay{position:absolute;inset:0;pointer-events:none;z-index:2}.esvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.eax{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:90%;margin:0;pointer-events:none}
 #lyMenu{position:absolute;top:max(54px,calc(env(safe-area-inset-top) + 46px));right:10px;left:10px;max-width:320px;margin-left:auto;background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:6px;z-index:5;box-shadow:0 10px 30px #000a}
 #lyMenu[hidden]{display:none}#lyMenu select{width:100%}#lyMenu button[hidden],#lyMenu select[hidden]{display:none}
 #lyMsg{padding:2px 6px}
@@ -126,7 +136,7 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 .lnk{color:var(--acc);font-weight:700;text-decoration:none;padding:9px 6px}
 #lySel{width:100%;text-align:left;padding-left:12px}
 .tw{display:flex;align-items:flex-start;gap:8px}.tt{min-width:0;flex:1;padding-top:6px}
-button.lyb{flex:none;width:34px;height:34px;padding:0;border-radius:50%;color:var(--acc);font-size:15px;line-height:1}
+button.lyb{flex:none;width:34px;height:34px;padding:0;border-radius:50%;color:var(--mut);opacity:.75;font-size:15px;line-height:1}
 #sortDlgBody h3{margin:14px 0 6px;font:800 13px 'Bricolage Grotesque',sans-serif;color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
 .pchips{display:flex;flex-wrap:wrap;gap:8px}
 .pchips button{min-height:44px;padding:0 16px;border-radius:999px}
@@ -179,6 +189,7 @@ body.d-sm td{font-size:12px}
   <input id="q" class="grow" type="search" placeholder="Cari…" autocomplete="off">
   <button class="ic" id="bView" type="button" aria-label="Tampilan"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h14M3 8.5h14M3 12.5h14M3 16.5h14"/></svg></button>
   <button id="bSort" type="button" aria-label="Urutkan"></button>
+  <button id="bEvl" type="button" aria-label="Sync EvoLyric" title="Sync EvoLyric"><span class="evn">♪</span> Sync</button>
 </div>
 <nav class="tabs" id="tabs"></nav>
 <main>
@@ -426,7 +437,7 @@ function render(){
     const cell = {
       num:`<td class="num">${i+1}</td>`,
       artist:`<td class="a">${esc(s.artist)}</td>`,
-      title:`<td class="t"><span class="tw"><button class="sm lyb" data-lyr aria-label="Lirik">${s.evl?"♪✓":"♪"}</button><span class="tt">${esc(s.title)}</span></span></td>`,
+      title:`<td class="t"><span class="tw"><button class="sm lyb${s.evl?" ev":""}" data-lyr aria-label="${s.evl?"Lirik dari EvoLyric":"Lirik"}">♪</button><span class="tt">${esc(s.title)}</span></span></td>`,
       key:`<td>${esc(s.key)}</td>`,
       genre:`<td>${esc(s.genre)}</td>`,
       tension:`<td>${t?`<span class="tn" title="${t}/5">${[1,2,3,4,5].map(n=>`<i class="${n<=t?"f":""}"></i>`).join("")}</span>`:""}</td>`,
@@ -475,7 +486,7 @@ $("#nlFileIn").onchange = async e=>{
 };
 $("#dlSave").onclick = ()=>{ const n=$("#dlName").value.trim(); if(!n){ toast("Nama kosong"); return; } S.name=n; save(); render(); $("#dList").close(); };
 $("#dlDup").onclick = ()=>{
-  const c=JSON.parse(JSON.stringify(S)); c.id=uid(); c.name=S.name+" (salinan)"; c.songs.forEach(s=>{ s.id=uid(); delete s.evl; });
+  const c=JSON.parse(JSON.stringify(S)); c.id=uid(); c.name=S.name+" (salinan)"; c.songs.forEach(s=>{ s.id=uid(); delete s.evl; delete s.evlId; });
   R.lists.push(c); $("#dList").close(); switchList(c.id); toast("Daftar diduplikat");
 };
 $("#dlDel").onclick = ()=>{

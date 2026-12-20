@@ -179,6 +179,158 @@
     return id;
   }
 
+  /* ---------- sync with EvoLyric: match songs by title + artist, read lyrics + annotations (read-only; never copies EvoLyric songs into EvoList) ---------- */
+  var EVC_K = "evolist.evc", EVS_K = "evolist.evsync", EVP_K = "evolist.evpend";
+  function evcGet() { try { return JSON.parse(localStorage.getItem(EVC_K) || "{}"); } catch (e) { return {}; } }
+  function evcPut(o) { try { localStorage.setItem(EVC_K, JSON.stringify(o)); } catch (e) { toast("Penyimpanan perangkat penuh, lirik EvoLyric tidak bisa disimpan offline"); } }
+  var syncing = false;
+  async function syncEvl(silent) {
+    if (syncing) return; syncing = true;
+    var b = $("#bEvl"); if (b) { b.disabled = true; b.classList.add("busy"); }
+    try {
+      await needUser();
+      var rows = await pageAll("songs", "id,local_id,title,artist,updated_at");
+      var idx = {}; rows.forEach(function (r) { var k = norm(r.title); (idx[k] = idx[k] || []).push(r); });
+      var cache = evcGet(), want = [], same = 0, lost = 0, flagged = 0;
+      R.lists.forEach(function (l) {
+        l.songs.forEach(function (s) {
+          var a = norm(s.artist === "?" ? "" : s.artist), c = idx[norm(s.title)] || [], hit = null;
+          if (c.length) hit = a ? (c.find(function (x) { return norm(x.artist) === a; }) || c.find(function (x) { return !norm(x.artist); })) : c[0];
+          if (hit) {
+            if (!s.evl || s.evlId !== hit.local_id) { s.evl = true; s.evlId = hit.local_id; flagged++; }
+            var ce = cache[s.id];
+            if (!ce || ce.u !== hit.updated_at || ce.lid !== hit.local_id) want.push({ s: s, hit: hit }); else same++;
+          } else if (s.evl) { delete s.evl; delete s.evlId; delete cache[s.id]; lost++; }
+        });
+      });
+      for (var i = 0; i < want.length; i += 40) {
+        var part = want.slice(i, i + 40), ids = part.map(function (w) { return w.hit.id; });
+        var r = await sb.from("songs").select("id,lyrics,app_data,updated_at").in("id", ids);
+        if (r.error) throw r.error;
+        var byId = {}; (r.data || []).forEach(function (x) { byId[x.id] = x; });
+        part.forEach(function (w) {
+          var x = byId[w.hit.id]; if (!x) return;
+          var ad = x.app_data || {};
+          cache[w.s.id] = { lid: w.hit.local_id, u: x.updated_at, lyr: x.lyrics || "", col: ad.colors || {}, ann: (ad.ann || []).filter(function (a) { return a && a.k !== "i"; }) };
+        });
+      }
+      evcPut(cache); save(); render();
+      try { localStorage.setItem(EVS_K, String(Date.now())); localStorage.removeItem(EVP_K); } catch (e) {}
+      var tot = 0; R.lists.forEach(function (l) { l.songs.forEach(function (s) { if (s.evl) tot++; }); });
+      if (!silent || want.length || lost) toast(tot + " lagu cocok dengan EvoLyric" + (want.length ? ", " + want.length + " diperbarui" : "") + (lost ? ", " + lost + " tidak ditemukan lagi" : ""));
+      if ($("#dLyr").open && cur && cache[cur.id]) showEvl(cache[cur.id], true);
+      var m = $("#evMsg"); if (m) m.textContent = "Terakhir: " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + " — " + tot + " lagu cocok.";
+    } catch (e) {
+      if (String(e && e.message) === "login") { if (!silent) { toast("Masuk dulu dengan Google"); try { $("#bAcc").click(); } catch (_) {} } }
+      else if (!silent) toast("Sync gagal: " + ((e && e.message) || e));
+    } finally { syncing = false; var b2 = $("#bEvl"); if (b2) { b2.disabled = false; b2.classList.remove("busy"); } }
+  }
+
+  /* ----- EvoLyric lyric rendering (port of EvoLyric's own: sections, colours, highlights, notes, annotations) ----- */
+  var NOTE_RE = /^\s*\{n((?:\|[a-z]=[^|:{}]*)*):(.*)\}\s*$/, NOTE_DEF = { s: "2", w: "r", f: "", c: "w", a: "c", i: "", x: "" };
+  var NS = { "1": .45, "2": .6, "3": .8, "4": 1 }, NW = { l: 300, r: 400, b: 700 };
+  var NF = { "": "inherit", s: "Georgia,'Times New Roman',serif", m: "ui-monospace,Menlo,Consolas,monospace", h: "'Bradley Hand','Segoe Print','Marker Felt','Comic Sans MS',cursive" };
+  var NC = { a: "#f0a04b", s: "#6ab0ff", r: "#ff7a7a", g: "#4ade80", w: "#f3ece3", p: "#c084fc" }, NA = { l: "left", c: "center", r: "right" };
+  var ANC = { o: "#f0a04b", r: "#ff5a5a", y: "#ffd23f", g: "#4ade80", b: "#6ab0ff", w: "#f3ece3" };
+  var HC = { r: "rgba(255,69,58,.45)", o: "rgba(255,149,0,.5)", y: "rgba(255,214,10,.45)", g: "rgba(48,209,88,.4)", b: "rgba(10,132,255,.45)", i: "rgba(94,92,230,.5)", v: "rgba(191,90,242,.5)" };
+  var LC = { intro: "#fb923c", verse: "#4da3ff", "pre-chorus": "#c084fc", chorus: "#ff5d5d", interlude: "#7c83ff", bridge: "#4ade80", coda: "#2dd4bf", "sing along": "#f472b6", "free style": "#a3e635", male: "#38bdf8", female: "#fb7185", "male 1": "#38bdf8", "male 2": "#e8a15a", "female 1": "#ff7eb6", "female 2": "#c4a5ff", all: "#ffd23f", "vocal 1": "#38bdf8", "vocal 2": "#ff7eb6", "vocal 3": "#c4a5ff", "vocal 4": "#e8a15a", "vocal 5": "#ffd23f", medley: "#e879f9", rit: "#fbbf24", rall: "#f59e0b", "post-chorus": "#fb7185", instrumental: "#22d3ee", solo: "#facc15", rap: "#f97316", drop: "#e879f9", outro: "#14b8a6", harmony: "#4ade80", choir: "#ff5d5d", "a cappella": "#fde68a", "sing-along": "#f472b6", "call & response": "#34d399", "ad-libs": "#fdba74", improvisation: "#bef264", scat: "#67e8f9", whistle: "#d9f99d", scream: "#ef4444", whisper: "#c4b5fd", spoken: "#cbd5e1", "break": "#94a3b8", "rit.": "#fbbf24", "rall.": "#f59e0b" };
+  var isGen = function (lo) { return /^vo[ck]al \d+$/.test(lo) || /^(male|female)( \d+)?$/.test(lo) || lo === "all" || lo === "harmony" || lo === "choir"; };
+  var lblColor = function (cols, lo) { lo = lo.replace(/^vokal /, "vocal "); return (cols && cols[lo]) || LC[lo] || LC[lo.replace(/\s*\d+$/, "")] || "#a8a29e"; };
+  function mk(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function noteParse(ln) { var m = NOTE_RE.exec(ln || ""); if (!m) return null; var o = {}; for (var k in NOTE_DEF) o[k] = NOTE_DEF[k]; o.t = m[2]; m[1].split("|").forEach(function (p) { if (p.length >= 3 && p[1] === "=" && p[0] in NOTE_DEF) o[p[0]] = p.slice(2); }); return o; }
+  function noteStyle(el, o) {
+    var st = el.style; st.fontSize = (NS[o.s] || .6) + "em"; st.fontWeight = NW[o.w] || 400; st.fontFamily = NF[o.f] || "inherit"; st.color = NC[o.c] || NC.w; st.textAlign = NA[o.a] || "center"; st.fontStyle = o.i ? "italic" : "normal";
+    if (o.x) { st.border = "1.5px solid currentColor"; st.borderRadius = ".45em"; st.padding = ".12em .7em"; st.display = "table"; st.margin = o.a === "l" ? ".4em auto .4em 0" : o.a === "r" ? ".4em 0 .4em auto" : ".4em auto"; }
+    else st.margin = ".35em 0";
+  }
+  function lineEl(ln, col) {
+    var d = mk("div", "el"), re = /\{([roygbiv]):([^{}]*)\}/g, i = 0, m;
+    while ((m = re.exec(ln))) { if (m.index > i) d.append(ln.slice(i, m.index)); var k = mk("mark", "", m[2]); k.style.background = HC[m[1]]; d.append(k); i = m.index + m[0].length; }
+    if (i < ln.length) d.append(ln.slice(i)); if (!d.childNodes.length) d.textContent = "\u00a0"; if (col) d.style.color = col; return d;
+  }
+  function buildLines(t, lyr, cols) {
+    var le = [], col = "", lastSec = null;
+    String(lyr || "").split("\n").forEach(function (ln) {
+      var d, add = true, no = noteParse(ln);
+      if (no) { d = mk("div", "en", no.t); noteStyle(d, no); lastSec = null; }
+      else {
+        var m = ln.trim().match(/^\[(.+)\]$/);
+        if (m) {
+          var n = m[1], lo = n.toLowerCase(), lc = lblColor(cols, lo), g = isGen(lo);
+          if (g && lastSec) { d = lastSec; add = false; var tg = mk("span", "gt", n); tg.style.color = lc; d.append(tg); lastSec = null; col = lc; }
+          else { d = mk("div", "es", n); d.style.color = lc; col = g ? lc : ""; lastSec = g ? null : d; }
+        } else { d = lineEl(ln, col); if (ln.trim()) lastSec = null; }
+      }
+      if (add) t.append(d); le.push(d);
+    });
+    return le;
+  }
+  var SVGNS = "http://www.w3.org/2000/svg", r2 = function (n) { return Math.round(n * 100) / 100; };
+  function svgEl(n, a) { var e = document.createElementNS(SVGNS, n); for (var k in a) e.setAttribute(k, a[k]); return e; }
+  function chNodes(el) { var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), a = [], n, o = 0; while ((n = w.nextNode())) { a.push([n, o]); o += n.data.length; } return a; }
+  function chRect(el, c) {
+    var nodes = chNodes(el);
+    for (var i = 0; i < nodes.length; i++) { var nd = nodes[i][0], o = nodes[i][1]; if (c >= o && c < o + nd.data.length) { var r = document.createRange(); r.setStart(nd, c - o); r.setEnd(nd, c - o + 1); var q = r.getClientRects(); return q.length ? q[0] : null; } }
+    return null;
+  }
+  function annCentre(el, c, O) {
+    var len = (el.textContent || "").length, r = c >= 0 && len ? chRect(el, Math.min(c, len - 1)) : null, b = r || el.getBoundingClientRect();
+    return { x: b.left + b.width / 2 - O.x, y: b.top + b.height / 2 - O.y };
+  }
+  function annPos(it, t, le, em) {
+    var el = le[Math.min(Math.max(it.l | 0, 0), le.length - 1)], tr = t.getBoundingClientRect();
+    if (it.ch == null) { var W = t.clientWidth; return { x: it.xe != null ? W / 2 + it.xe * em : (it.x || 0) * W, y: (el ? el.offsetTop : 0) + (it.y || 0) * em }; }
+    var c = annCentre(el, it.ch, { x: tr.left, y: tr.top }); return { x: c.x + it.ox * em, y: c.y + it.oy * em };
+  }
+  function shapeNode(k, x, y, a, b) {
+    if (k === "r") return svgEl("rect", { x: Math.min(x, x + a), y: Math.min(y, y + b), width: Math.abs(a), height: Math.abs(b), rx: 3 });
+    if (k === "o") return svgEl("ellipse", { cx: x + a / 2, cy: y + b / 2, rx: Math.abs(a) / 2, ry: Math.abs(b) / 2 });
+    if (k === "t") return svgEl("polygon", { points: (x + a / 2) + "," + y + " " + (x + a) + "," + (y + b) + " " + x + "," + (y + b) });
+    return svgEl("line", { x1: x, y1: y, x2: x + a, y2: y + b });
+  }
+  var evLE = [], evAnn = [];
+  function annDraw() {
+    var t = $("#lyTxt"), l = t.querySelector(":scope>.elay"); if (l) l.remove();
+    if (!evAnn.length || !evLE.length) return;
+    l = mk("div", "elay"); t.append(l);
+    var svg = svgEl("svg", { class: "esvg" }); l.append(svg); var em = font;
+    evAnn.forEach(function (it) {
+      try {
+        var p = annPos(it, t, evLE, em), col = ANC[it.c] || ANC.o, sw = Math.max(1, (it.w || .12) * em);
+        if (it.k === "x") { var d = mk("div", "eax", it.o && it.o.t); if (it.o) noteStyle(d, it.o); d.style.margin = "0"; d.style.left = p.x + "px"; d.style.top = p.y + "px"; l.append(d); return; }
+        var s, at = { fill: "none", stroke: col, "stroke-width": sw, "stroke-linecap": "round", "stroke-linejoin": "round" };
+        if (it.k === "p") s = svgEl("path", { d: "M" + r2(p.x) + " " + r2(p.y) + (it.q || []).map(function (q) { return " L" + r2(p.x + q[0] * em) + " " + r2(p.y + q[1] * em); }).join("") });
+        else s = shapeNode(it.k, p.x, p.y, (it.a || 0) * em, (it.b || 0) * em);
+        for (var q in at) s.setAttribute(q, at[q]); svg.append(s);
+      } catch (e) {}
+    });
+  }
+  var annT = 0;
+  function annSoon() { clearTimeout(annT); annT = setTimeout(function () { requestAnimationFrame(annDraw); }, 60); }
+  function showEvl(ent, keep) {
+    var t = $("#lyTxt"), y = $("#lyBody").scrollTop; t.textContent = ""; t.classList.add("evl");
+    evLE = buildLines(t, ent.lyr, ent.col); evAnn = ent.ann || [];
+    var L = $("#lyBody"); if (keep) { L.scrollTop = y; pos = y; } else { L.scrollTop = 0; pos = 0; }
+    requestAnimationFrame(annDraw);
+    $("#lyCopy").hidden = false; $("#lySave").hidden = true; $("#lyEdit").hidden = false; $("#lySel").hidden = true; $("#lyGoogle").hidden = true;
+    $("#lyEdit").textContent = "Edit di EvoLyric";
+    setMsg("Lirik dari EvoLyric-mu. Edit di EvoLyric, lalu kembali ke sini: otomatis diperbarui.");
+    if (!keep) menu(false);
+  }
+  function evEditUrl(s) {
+    var q = "?evt=" + encodeURIComponent(s.title) + (s.artist && s.artist !== "?" ? "&eva=" + encodeURIComponent(s.artist) : "");
+    return CFG.APP + "/" + (s.evlId ? "?evedit=" + encodeURIComponent(s.evlId) + "&" + q.slice(1) : q);
+  }
+  function evPend() { try { localStorage.setItem(EVP_K, String(Date.now())); } catch (e) {} }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) return;
+    var pend = +localStorage.getItem(EVP_K) || 0, last = +localStorage.getItem(EVS_K) || 0;
+    if (pend && Date.now() - pend < 6 * 3600e3) syncEvl(true);
+  });
+  setTimeout(function () {
+    try { initClient(); if (sb && Date.now() - (+localStorage.getItem(EVS_K) || 0) > 10 * 60e3) sb.auth.getSession().then(function (r) { if (r.data && r.data.session) { user = r.data.session.user; syncEvl(true); } }); } catch (e) {}
+  }, 2500);
+
   /* ---------- UI ---------- */
   var ICO_USER = '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.8 16.5c.8-3 3.2-4.4 6.2-4.4s5.4 1.4 6.2 4.4"/></svg>';
   var hd = document.querySelector(".hd");
@@ -210,6 +362,9 @@
     <div class="hint" id="syTxt" style="margin:4px 0 0"></div>\
     <div class="r" style="margin-top:8px"><button id="syNow" type="button">Sinkron sekarang</button></div>\
   </div>\
+  <div id="acEvl" style="margin-top:12px"><label>Cocokkan dengan EvoLyric</label>\
+    <div class="hint" style="margin:2px 0 8px">Lagu yang judul dan artisnya sama ditandai notasi oranye, dan liriknya (beserta anotasi) bisa dibuka di EvoList. Lagu EvoLyric tidak pernah ditambahkan ke EvoList.</div>\
+    <div class="r"><button id="evGo" type="button">Sync EvoLyric</button></div><div class="hint" id="evMsg"></div></div>\
   <div id="acSend" hidden>\
     <label>Kirim lagu ke EvoLyric</label>\
     <div class="opt"><input type="radio" name="sw" id="swSel" value="sel"><label for="swSel">Yang dicentang (<span id="nSelA">0</span>)</label></div>\
@@ -234,7 +389,7 @@
     var L = $("#lyBody"), t = $("#lyTxt"), top = t.offsetTop, rl = 80, y = L.scrollTop + rl, old = font;
     font = nf; t.style.fontSize = nf + "px";
     if (y > top) L.scrollTop = top + (y - top) * nf / old - rl;
-    pos = L.scrollTop;
+    pos = L.scrollTop; if (evAnn.length) annSoon();
   }
   function setSpeed(v) { speed = Math.max(1, Math.min(25, v)); $("#lyHud b").textContent = speed; $("#lyHud").style.setProperty("--p", ((speed - 1) / 24).toFixed(3)); }
   function persist() { if (!cur) return; cur.lf = font; cur.lsp = speed; save(); }
@@ -310,7 +465,7 @@
   $("#lyMore").onclick = function () { menu($("#lyMenu").hidden); };
   function showItem(i) {
     curIdx = i; var it = curItems[i];
-    $("#lyTxt").textContent = it ? it.lyrics : "";
+    $("#lyTxt").classList.remove("evl"); $("#lyTxt").textContent = it ? it.lyrics : ""; $("#lyEdit").textContent = "Edit di EvoLyric";
     $("#lyCopy").hidden = !it; $("#lySave").hidden = !it; $("#lyEdit").hidden = !it;
     $("#lyBody").scrollTop = 0; pos = 0;
     if (it) setMsg(it.synced ? "Lirik ini bertanda waktu (LRC), ditampilkan tanpa tanda waktu." : "");
@@ -324,6 +479,9 @@
     $("#lyCopy").hidden = true; $("#lySave").hidden = true; $("#lyEdit").hidden = true; $("#lyGoogle").hidden = true;
     $("#lyBody").scrollTop = 0; pos = 0;
     $("#dLyr").showModal(); initClient(); lockWake(true);
+    var ent = s.evl ? evcGet()[s.id] : null;
+    if (ent && ent.lyr != null) { $("#lyTxt").classList.add("evl"); showEvl(ent, false); return; }
+    $("#lyTxt").classList.remove("evl"); evLE = []; evAnn = [];
     var r = await lrcFind(s.title, s.artist === "?" ? "" : s.artist, false);
     if (cur !== s) return;
     if (r.state === "ok") {
@@ -355,21 +513,18 @@
       var ctx = await loadSets();
       if (isDup(ctx.set, cur.title, cur.artist === "?" ? "" : cur.artist)) { setMsg("Lagu ini sudah ada di EvoLyric-mu, jadi tidak dibuat lagi."); }
       else { await insertSong(ctx, cur, it.lyrics); localId = ctx.lastLocal || ""; setMsg("Tersimpan di EvoLyric."); }
-      cur.evl = true; save(); render(); done = true;
+      cur.evl = true; if (localId) cur.evlId = localId; save(); render(); done = true; evPend();
     } catch (e) {
       if (String(e && e.message) === "login") setMsg("Masuk dulu dengan Google lewat tombol akun di atas, supaya lagunya masuk ke akun EvoLyric-mu.", true);
       else setMsg("Gagal menyimpan: " + ((e && e.message) || e), true);
     } finally { b1.disabled = b2.disabled = false; }
-    if (win) {
-      if (done) {
-        var q = "?evt=" + encodeURIComponent(cur.title) + (cur.artist && cur.artist !== "?" ? "&eva=" + encodeURIComponent(cur.artist) : "");
-        if (localId) q = "?evedit=" + encodeURIComponent(localId) + "&" + q.slice(1);
-        win.location = CFG.APP + "/" + q;
-      } else win.close();
-    }
+    if (win) { if (done) win.location = evEditUrl(cur); else win.close(); }
   }
   $("#lySave").onclick = function () { saveCur(false); };
-  $("#lyEdit").onclick = function () { saveCur(true); };
+  $("#lyEdit").onclick = function () {
+    if (cur && cur.evl && evcGet()[cur.id]) { evPend(); window.open(evEditUrl(cur), "_blank"); menu(false); return; }
+    saveCur(true);
+  };
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-lyr]");
     if (b) openLyrics(b.closest("tr").dataset.id);
@@ -406,6 +561,8 @@
     if (sb) sb.auth.getSession().then(function (r) { user = r.data && r.data.session ? r.data.session.user : null; paintAcc(); refreshAcc(); });
   };
   var ctl = null;
+  $("#evGo").onclick = function () { syncEvl(false); };
+  $("#bEvl").onclick = function () { syncEvl(false); };
   $("#swGo").onclick = async function () {
     var mode = document.querySelector("input[name=sw]:checked").value, list = listFor(mode);
     if (!list.length) return toast("Tidak ada lagu");
