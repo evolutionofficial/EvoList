@@ -175,6 +175,7 @@
       if (rr.error) throw rr.error;
     }
     addSet(ctx.set, row.title, row.artist);
+    ctx.lastLocal = row.local_id;
     return id;
   }
 
@@ -347,19 +348,25 @@
     var it = curItems[curIdx]; if (!it || !cur) return;
     var b1 = $("#lySave"), b2 = $("#lyEdit"); b1.disabled = b2.disabled = true;
     var win = openAfter ? window.open("", "_blank") : null;
-    var done = false;
+    var done = false, localId = "";
     try {
       await needUser();
       setMsg("Menyimpan…");
       var ctx = await loadSets();
       if (isDup(ctx.set, cur.title, cur.artist === "?" ? "" : cur.artist)) { setMsg("Lagu ini sudah ada di EvoLyric-mu, jadi tidak dibuat lagi."); }
-      else { await insertSong(ctx, cur, it.lyrics); setMsg("Tersimpan di EvoLyric."); }
+      else { await insertSong(ctx, cur, it.lyrics); localId = ctx.lastLocal || ""; setMsg("Tersimpan di EvoLyric."); }
       cur.evl = true; save(); render(); done = true;
     } catch (e) {
       if (String(e && e.message) === "login") setMsg("Masuk dulu dengan Google lewat tombol akun di atas, supaya lagunya masuk ke akun EvoLyric-mu.", true);
       else setMsg("Gagal menyimpan: " + ((e && e.message) || e), true);
     } finally { b1.disabled = b2.disabled = false; }
-    if (win) { if (done) win.location = CFG.APP; else win.close(); }
+    if (win) {
+      if (done) {
+        var q = "?evt=" + encodeURIComponent(cur.title) + (cur.artist && cur.artist !== "?" ? "&eva=" + encodeURIComponent(cur.artist) : "");
+        if (localId) q = "?evedit=" + encodeURIComponent(localId) + "&" + q.slice(1);
+        win.location = CFG.APP + "/" + q;
+      } else win.close();
+    }
   }
   $("#lySave").onclick = function () { saveCur(false); };
   $("#lyEdit").onclick = function () { saveCur(true); };
