@@ -194,7 +194,7 @@
   <div id="lyMsg" class="hint"></div>\
   <div class="r" style="margin-top:12px;justify-content:flex-end">\
     <button data-close type="button">Tutup</button><button id="lyCopy" type="button">Salin</button>\
-    <button id="lyGoogle" type="button">Cari di Google</button><button id="lySave" class="pri" type="button">Simpan ke EvoLyric</button>\
+    <button id="lyGoogle" type="button">Cari di Google</button><button id="lySave" type="button">Simpan ke EvoLyric</button><button id="lyEdit" class="pri" type="button">Edit di EvoLyric</button>\
   </div>\
 </dialog>\
 <dialog id="dAcc">\
@@ -220,7 +220,7 @@
   function showItem(i) {
     curIdx = i; var it = curItems[i];
     $("#lyBody").textContent = it ? it.lyrics : "";
-    $("#lyCopy").hidden = !it; $("#lySave").hidden = !it;
+    $("#lyCopy").hidden = !it; $("#lySave").hidden = !it; $("#lyEdit").hidden = !it;
     if (it) setMsg(it.synced ? "Lirik ini bertanda waktu (LRC), ditampilkan tanpa tanda waktu." : "");
   }
   async function openLyrics(id) {
@@ -228,7 +228,7 @@
     cur = s; curItems = [];
     $("#lyT").textContent = s.title; $("#lyA").textContent = s.artist && s.artist !== "?" ? s.artist : "Artis belum diisi";
     $("#lyVer").hidden = true; $("#lyBody").textContent = "Mencari lirik…"; setMsg("");
-    $("#lyCopy").hidden = true; $("#lySave").hidden = true; $("#lyGoogle").hidden = true;
+    $("#lyCopy").hidden = true; $("#lySave").hidden = true; $("#lyEdit").hidden = true; $("#lyGoogle").hidden = true;
     $("#dLyr").showModal(); initClient();
     var r = await lrcFind(s.title, s.artist === "?" ? "" : s.artist, false);
     if (cur !== s) return;
@@ -250,22 +250,26 @@
   $("#lyGoogle").onclick = function () {
     window.open("https://www.google.com/search?q=" + encodeURIComponent("lirik " + cur.title + " " + (cur.artist !== "?" ? cur.artist : "")), "_blank");
   };
-  $("#lySave").onclick = async function () {
+  async function saveCur(openAfter) {
     var it = curItems[curIdx]; if (!it || !cur) return;
-    var btn = $("#lySave"); btn.disabled = true;
+    var b1 = $("#lySave"), b2 = $("#lyEdit"); b1.disabled = b2.disabled = true;
+    var win = openAfter ? window.open("", "_blank") : null;
+    var done = false;
     try {
       await needUser();
       setMsg("Menyimpan…");
       var ctx = await loadSets();
-      if (isDup(ctx.set, cur.title, cur.artist === "?" ? "" : cur.artist)) { cur.evl = true; save(); render(); setMsg("Lagu ini sudah ada di EvoLyric-mu, jadi tidak dibuat lagi."); return; }
-      await insertSong(ctx, cur, it.lyrics);
-      cur.evl = true; save(); render();
-      setMsg("Tersimpan di EvoLyric. Buka EvoLyric dan tunggu sinkron sebentar.");
+      if (isDup(ctx.set, cur.title, cur.artist === "?" ? "" : cur.artist)) { setMsg("Lagu ini sudah ada di EvoLyric-mu, jadi tidak dibuat lagi."); }
+      else { await insertSong(ctx, cur, it.lyrics); setMsg("Tersimpan di EvoLyric."); }
+      cur.evl = true; save(); render(); done = true;
     } catch (e) {
       if (String(e && e.message) === "login") setMsg("Masuk dulu dengan Google lewat tombol akun di atas, supaya lagunya masuk ke akun EvoLyric-mu.", true);
       else setMsg("Gagal menyimpan: " + ((e && e.message) || e), true);
-    } finally { btn.disabled = false; }
-  };
+    } finally { b1.disabled = b2.disabled = false; }
+    if (win) { if (done) win.location = CFG.APP; else win.close(); }
+  }
+  $("#lySave").onclick = function () { saveCur(false); };
+  $("#lyEdit").onclick = function () { saveCur(true); };
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-lyr]");
     if (b) openLyrics(b.closest("tr").dataset.id);
