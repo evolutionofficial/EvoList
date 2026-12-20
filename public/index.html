@@ -123,6 +123,17 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 .lnk{color:var(--acc);font-weight:700;text-decoration:none;padding:9px 6px}
 #lySel{width:100%;text-align:left;padding-left:12px}
+.tw{display:flex;align-items:flex-start;gap:8px}.tt{min-width:0;flex:1;padding-top:6px}
+button.lyb{flex:none;width:34px;height:34px;padding:0;border-radius:50%;color:var(--acc);font-size:15px;line-height:1}
+#sortDlgBody h3{margin:14px 0 6px;font:800 13px 'Bricolage Grotesque',sans-serif;color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
+.pchips{display:flex;flex-wrap:wrap;gap:8px}
+.pchips button{min-height:44px;padding:0 16px;border-radius:999px}
+.lv2{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:6px;margin:8px 0}
+.lv2 .n{color:var(--acc);font:800 16px 'Bricolage Grotesque',sans-serif;width:22px;text-align:center;flex:none}
+.lv2 .nm{flex:1 1 calc(100% - 90px);min-width:0;font:700 15px 'Bricolage Grotesque',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv2 button{min-width:44px;min-height:44px;padding:0 10px;border-radius:12px}
+.lv2 .dr{flex:1;margin-left:28px;color:var(--acc);font-weight:800}
+.lv2 button:disabled{opacity:.3}
 </style>
 </head>
 <body>
@@ -174,11 +185,15 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 <!-- Sortir -->
 <dialog id="dSort">
   <h2>Sortir</h2>
-  <div class="hint" style="margin:0 0 6px">Urutan dari atas: sortir pertama dipakai dulu, sisanya merapikan yang sama. Contoh: Kategori lalu Judul.</div>
-  <div id="sortList"></div>
-  <div class="r" style="margin-top:12px;justify-content:space-between">
-    <button id="sAdd" type="button">+ Tambah sortir</button>
-    <span><button id="sReset" type="button">Reset</button> <button class="pri" data-close type="button">Selesai</button></span>
+  <div class="hint" style="margin:0 0 4px">Sortir paling atas dipakai dulu, yang di bawahnya merapikan data yang sama.</div>
+  <div id="sortDlgBody">
+    <h3>Cepat</h3><div class="pchips" id="sPre"></div>
+    <h3>Urutan aktif</h3><div id="sortList"></div>
+    <h3>Tambah sortir</h3><div class="pchips" id="sFree"></div>
+  </div>
+  <div class="r" style="margin-top:14px;justify-content:space-between">
+    <button id="sReset" type="button">Reset</button>
+    <button class="pri" data-close type="button">Selesai</button>
   </div>
 </dialog>
 
@@ -252,7 +267,7 @@ const SORTCOLS = [
   ["tension","Tension",["Rendah ke tinggi","Tinggi ke rendah"]],
   ["key","Key",["A–Z","Z–A"]]
 ];
-const DEFW = {chk:38,num:40,title:150,artist:120,key:80,genre:110,tension:104,cat:140,edit:92};
+const DEFW = {chk:38,num:40,title:200,artist:120,key:80,genre:110,tension:104,cat:140,edit:56};
 const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -334,14 +349,14 @@ function render(){
     const cell = {
       num:`<td class="num">${i+1}</td>`,
       artist:`<td class="a">${esc(s.artist)}</td>`,
-      title:`<td class="t">${esc(s.title)}</td>`,
+      title:`<td class="t"><span class="tw"><button class="sm lyb" data-lyr aria-label="Lirik">${s.evl?"♪✓":"♪"}</button><span class="tt">${esc(s.title)}</span></span></td>`,
       key:`<td>${esc(s.key)}</td>`,
       genre:`<td>${esc(s.genre)}</td>`,
       tension:`<td>${t?`<span class="tn" title="${t}/5">${[1,2,3,4,5].map(n=>`<i class="${n<=t?"f":""}"></i>`).join("")}</span>`:""}</td>`,
       cat:`<td>${songCats(s).map(n=>`<span class="chip">${esc(n)}</span>`).join("")}</td>`
     };
     return `<tr class="${ui.sel.has(s.id)?"sel":""}" data-id="${s.id}"><td><input type="checkbox" class="chk" ${ui.sel.has(s.id)?"checked":""}></td>` +
-      cols.map(c=>cell[c.k]).join("") + `<td class="act"><button class="sm" data-lyr aria-label="Lirik">${s.evl?"♪✓":"♪"}</button> <button class="sm" data-edit aria-label="Edit">✎</button></td></tr>`;
+      cols.map(c=>cell[c.k]).join("") + `<td class="act"><button class="sm" data-edit aria-label="Edit">✎</button></td></tr>`;
   }).join("");
   const all = $("#chkAll");
   if(all){ all.checked = rows.length>0 && rows.every(s=>ui.sel.has(s.id)); }
@@ -358,33 +373,43 @@ $("#tabs").onclick = e=>{ const b=e.target.closest("[data-t]"); if(b){ ui.tab=b.
 $("#q").oninput = e=>{ ui.q=e.target.value; render(); };
 /* sortir bertingkat */
 function dirLabels(k){ return (SORTCOLS.find(c=>c[0]===k)||[0,0,["Naik","Turun"]])[2]; }
+const sname = k => (SORTCOLS.find(c=>c[0]===k)||[k,k])[1];
+const PRESETS = [
+  ["Kategori › Judul",[["cat","asc"],["title","asc"]]],
+  ["Kategori › Artis",[["cat","asc"],["artist","asc"]]],
+  ["Judul A–Z",[["title","asc"]]],
+  ["Artis A–Z",[["artist","asc"]]],
+  ["Terbaru",[["created","desc"]]],
+  ["Terlama",[["created","asc"]]]
+];
+const sameSorts=(a,b)=>a.length===b.length&&a.every((x,i)=>x.k===b[i][0]&&x.dir===b[i][1]);
 function renderSortDlg(){
-  $("#sortList").innerHTML = S.sorts.map((s,i)=>`<div class="lv" data-i="${i}"><span class="n">${i+1}</span>
-    <select data-f="k">${SORTCOLS.map(c=>`<option value="${c[0]}" ${c[0]===s.k?"selected":""}>${c[1]}</option>`).join("")}</select>
-    <select data-f="dir">${dirLabels(s.k).map((l,j)=>`<option value="${j?"desc":"asc"}" ${(j?"desc":"asc")===s.dir?"selected":""}>${l}</option>`).join("")}</select>
-    <button class="sm dng" data-x type="button" aria-label="Hapus">✕</button></div>`).join("") || '<div class="hint">Belum ada sortir.</div>';
-  $("#sAdd").hidden = S.sorts.length >= SORTCOLS.length;
+  $("#sPre").innerHTML = PRESETS.map((p,i)=>`<button type="button" data-pre="${i}" class="${sameSorts(S.sorts,p[1])?"pri":""}">${p[0]}</button>`).join("");
+  $("#sortList").innerHTML = S.sorts.map((s,i)=>`<div class="lv2" data-i="${i}"><span class="n">${i+1}</span>
+    <span class="nm">${sname(s.k)}</span>
+    <button type="button" class="dng" data-x aria-label="Hapus">✕</button>
+    <button type="button" class="dr" data-dir>${s.dir==="desc"?"▼ ":"▲ "}${dirLabels(s.k)[s.dir==="desc"?1:0]}</button>
+    <button type="button" data-up aria-label="Naik" ${i===0?"disabled":""}>↑</button>
+    <button type="button" data-dn aria-label="Turun" ${i===S.sorts.length-1?"disabled":""}>↓</button></div>`).join("") || '<div class="hint">Belum ada sortir.</div>';
+  const free = SORTCOLS.filter(c=>!S.sorts.some(s=>s.k===c[0]));
+  $("#sFree").innerHTML = free.map(c=>`<button type="button" data-add="${c[0]}">+ ${c[1]}</button>`).join("") || '<span class="hint">Semua sudah dipakai.</span>';
 }
 $("#bSort").onclick = ()=>{ renderSortDlg(); $("#dSort").showModal(); };
-$("#sAdd").onclick = ()=>{
-  const free = SORTCOLS.find(c=>!S.sorts.some(s=>s.k===c[0])); if(!free) return;
-  S.sorts.push({k:free[0],dir:"asc"}); save(); renderSortDlg(); render();
-};
 $("#sReset").onclick = ()=>{ S.sorts=[{k:"created",dir:"desc"}]; save(); renderSortDlg(); render(); };
-$("#sortList").onchange = e=>{
-  const row=e.target.closest(".lv"); if(!row) return; const s=S.sorts[+row.dataset.i];
-  if(e.target.dataset.f==="k"){
-    const other = S.sorts.findIndex((x,j)=>x.k===e.target.value && j!==+row.dataset.i);
-    if(other>=0){ S.sorts.splice(other,1); }
-    s.k=e.target.value; s.dir = e.target.value==="tension"?"desc":"asc";
-    renderSortDlg();
-  } else s.dir=e.target.value;
-  save(); render();
-};
-$("#sortList").onclick = e=>{
-  if(!e.target.closest("[data-x]")) return;
-  S.sorts.splice(+e.target.closest(".lv").dataset.i,1); save(); renderSortDlg(); render();
-};
+$("#dSort").addEventListener("click", e=>{
+  const pre=e.target.closest("[data-pre]"), add=e.target.closest("[data-add]"), row=e.target.closest(".lv2");
+  if(pre){ S.sorts=PRESETS[+pre.dataset.pre][1].map(x=>({k:x[0],dir:x[1]})); }
+  else if(add){ S.sorts.push({k:add.dataset.add,dir:add.dataset.add==="tension"?"desc":"asc"}); }
+  else if(row){
+    const i=+row.dataset.i;
+    if(e.target.closest("[data-dir]")) S.sorts[i].dir = S.sorts[i].dir==="asc"?"desc":"asc";
+    else if(e.target.closest("[data-x]")) S.sorts.splice(i,1);
+    else if(e.target.closest("[data-up]")&&i>0) [S.sorts[i-1],S.sorts[i]]=[S.sorts[i],S.sorts[i-1]];
+    else if(e.target.closest("[data-dn]")&&i<S.sorts.length-1) [S.sorts[i+1],S.sorts[i]]=[S.sorts[i],S.sorts[i+1]];
+    else return;
+  } else return;
+  save(); renderSortDlg(); render();
+});
 
 /* ubah lebar kolom */
 $("#thead").addEventListener("pointerdown", e=>{
