@@ -210,6 +210,14 @@ body.d-sm td{font-size:12px}
 </dialog>
 
 <!-- Sortir -->
+<dialog id="dImp">
+  <h2>Import file .list</h2>
+  <div class="hint" id="impInfo" style="margin:0 0 10px"></div>
+  <button id="impNew" class="dv pri" type="button"><b>Buat tab baru</b><small>Isi file jadi daftar sendiri, daftar lain tidak berubah</small></button>
+  <button id="impRep" class="dv" type="button"></button>
+  <button id="impMerge" class="dv" type="button"><b>Gabung ke daftar ini</b><small>Hanya menambah lagu yang belum ada (artis + judul sama dilewati)</small></button>
+  <div class="r" style="margin-top:8px;justify-content:flex-end"><button data-close type="button">Batal</button></div>
+</dialog>
 <dialog id="dNew">
   <h2>Daftar baru</h2>
   <div class="hint" style="margin:0 0 8px">Satu daftar untuk satu vokalis. Isinya terpisah, tidak bercampur dengan daftar lain.</div>
@@ -752,15 +760,29 @@ $("#ioShareF").onclick = async ()=>{
 };
 fsLoad().then(fsPaint);
 $("#ioPick").onclick = ()=>$("#ioFile").click();
+let impPend=null;
 $("#ioFile").onchange = async e=>{
   const f=e.target.files[0]; e.target.value=""; if(!f) return;
   try{
     const d=JSON.parse((await f.text()).replace(/^\ufeff/,""));
     const n=(Array.isArray(d)?d:d.songs||[]).length; if(!n){ alert("File ini tidak berisi lagu."); return; }
-    if(!confirm("Import "+n+" lagu dari \""+f.name+"\"? Lagu yang sudah ada dilewati.")) return;
-    const added=importData(d, ""); save(); $("#dIO").close(); render();
-    toast(added+" lagu masuk"+(importData.skipped?", "+importData.skipped+" sudah ada":""));
+    impPend={d,n,file:f.name,name:(d.name&&String(d.name))||f.name.replace(/\.(list|json|txt)$/i,"")};
+    $("#impInfo").textContent=`"${f.name}" berisi ${n} lagu. Daftar "${S.name}" sekarang berisi ${S.songs.length} lagu.`;
+    $("#impRep").innerHTML=`<b>Timpa daftar "${esc(S.name)}"</b><small>Isi daftar ini diganti seluruhnya dengan isi file</small>`;
+    $("#dIO").close(); $("#dImp").showModal();
   }catch(err){ alert("File tidak bisa dibaca. Pastikan ini file .list dari EvoList."); }
+};
+function impDone(msg){ $("#dImp").close(); impPend=null; toast(msg); }
+$("#impNew").onclick = ()=>{ if(!impPend) return; const {d,n,name}=impPend; addList(name,d); impDone(n+" lagu masuk ke tab baru "+S.name); };
+$("#impRep").onclick = ()=>{
+  if(!impPend) return; const {d}=impPend;
+  if(!confirm('Timpa "'+S.name+'"? '+S.songs.length+' lagu yang sekarang ada akan diganti isi file. Tidak bisa dibatalkan.')) return;
+  S.songs=[]; S.cats=[]; ui.tab="all"; ui.sel.clear(); const n=importData(d,""); if(!S.cats.length) S.cats=blankList().cats;
+  save(); render(); impDone("Daftar ditimpa: "+n+" lagu");
+};
+$("#impMerge").onclick = ()=>{
+  if(!impPend) return; const n=importData(impPend.d,""); save(); render();
+  impDone(n+" lagu ditambahkan"+(importData.skipped?", "+importData.skipped+" sudah ada":""));
 };
 $("#ioGo").onclick = ()=>{
   const raw=$("#ioText").value.trim(); if(!raw){ toast("Kosong"); return; }
