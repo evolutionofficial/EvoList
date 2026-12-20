@@ -469,7 +469,7 @@
     $("#lyTxt").classList.remove("evl"); $("#lyTxt").textContent = it ? it.lyrics : ""; $("#lyEdit").textContent = "Edit di EvoLyric";
     $("#lyCopy").hidden = !it; $("#lySave").hidden = !it; $("#lyEdit").hidden = !it; $("#lyOpen").hidden = !it;
     $("#lyBody").scrollTop = 0; pos = 0;
-    if (it) setMsg("Pratinjau dari LRCLIB. Auto-scroll hanya untuk lagu yang sudah ada di EvoLyric: simpan dulu ke EvoLyric." + (it.synced ? " (Lirik ini bertanda waktu, ditampilkan tanpa waktu.)" : ""), false, true);
+    setMsg("", false, true);
   }
   async function openLyrics(id) {
     var s = S.songs.find(function (x) { return x.id === id; }); if (!s) return;
