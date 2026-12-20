@@ -56,8 +56,7 @@ table{border-collapse:collapse;width:100%}
 input.chk,#chkAll{width:18px;height:18px}
 th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--ln);white-space:nowrap}
 td.t,td.a{white-space:normal;min-width:96px}
-td.a b{font:800 16px/1.2 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.01em}
-td.t{font-family:'Instrument Serif',Georgia,serif;font-size:19px;line-height:1.2}
+td.a,td.t{font:800 16px/1.2 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.01em}
 th{background:var(--card);font:700 12px/1 'Bricolage Grotesque',system-ui,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;cursor:pointer;user-select:none}
 th.nosort{cursor:default}
 th[data-s]:not(.nosort):hover{color:var(--acc)}
@@ -272,7 +271,7 @@ function render(){
     const t = +s.tension||0;
     const cell = {
       num:`<td class="num">${i+1}</td>`,
-      artist:`<td class="a"><b>${esc(s.artist)}</b></td>`,
+      artist:`<td class="a">${esc(s.artist)}</td>`,
       title:`<td class="t">${esc(s.title)}</td>`,
       key:`<td>${esc(s.key)}</td>`,
       genre:`<td>${esc(s.genre)}</td>`,
