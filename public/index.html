@@ -121,9 +121,9 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 <dialog id="dSong">
   <form method="dialog" id="fSong">
     <h2 id="dSongT">Lagu</h2>
+    <label>Judul lagu</label><input id="fTitle" required autocomplete="off">
     <label>Artis</label><input id="fArtist" required autocomplete="off" list="dlArtists">
     <datalist id="dlArtists"></datalist>
-    <label>Judul lagu</label><input id="fTitle" required autocomplete="off">
     <div class="r">
       <div class="grow"><label>Key (nada dasar)</label><input id="fKey" placeholder="mis. C, F#m, Bb"></div>
       <div class="grow"><label>Genre</label><input id="fGenre" placeholder="mis. Pop, Ballad"></div>
@@ -188,8 +188,8 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 const LS = "evolist.v1";
 const COLS = [
   {k:"num",l:"No",fixed:false},
-  {k:"artist",l:"Artis",fixed:true},
   {k:"title",l:"Judul",fixed:true},
+  {k:"artist",l:"Artis",fixed:true},
   {k:"key",l:"Key",fixed:false},
   {k:"genre",l:"Genre",fixed:false},
   {k:"tension",l:"Tension",fixed:false},
