@@ -371,6 +371,7 @@
   }
   function refreshAcc() {
     $("#nSelA").textContent = ui.sel.size; $("#nViewA").textContent = view().length; $("#nAllA").textContent = S.songs.length;
+    var old = $("#acUrl"); if (old) old.remove();
     if (user) {
       $("#acInfo").textContent = "Masuk sebagai " + (user.email || "akun Google") + ". Pakai akun yang sama dengan EvoLyric.";
       $("#acAuth").innerHTML = '<button id="acOut" type="button">Keluar</button><a class="lnk" href="' + CFG.APP + '" target="_blank" rel="noopener">Buka EvoLyric</a>';
@@ -380,6 +381,9 @@
       $("#acInfo").textContent = "Masuk dengan akun Google yang sama dengan EvoLyric, supaya lagu-lagu ini masuk ke perpustakaan EvoLyric-mu. Isi EvoLyric tidak ikut masuk ke EvoList.";
       $("#acAuth").innerHTML = '<button id="acIn" class="pri" type="button">Masuk dengan Google</button>';
       $("#acIn").onclick = login; $("#acSend").hidden = true;
+      var u = location.origin + "/";
+      $("#acAuth").insertAdjacentHTML("afterend", '<div id="acUrl" class="hint" style="margin-top:12px">Kalau setelah login kamu malah mendarat di EvoLyric, alamat EvoList ini belum didaftarkan di Supabase EvoLyric (Authentication → URL Configuration → Redirect URLs). Daftarkan persis alamat ini:<br><code id="acUrlT" style="user-select:all;word-break:break-all">' + esc(u) + '</code><div class="r" style="margin-top:8px"><button id="acUrlC" type="button">Salin alamat</button></div></div>');
+      $("#acUrlC").onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast("Alamat tersalin"); }, function () { toast("Tekan lama alamatnya untuk menyalin"); }); };
     }
   }
   bAcc.onclick = function () {
