@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15110e">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EvoList">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@400;600;800&family=Instrument+Serif:ital@0;1&display=swap">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<title>EvoList</title>
+<style>
+:root{--bg:#15110e;--fg:#f3ece3;--mut:#a89c8e;--card:#221c17;--ln:#33291f;--acc:#f0a04b;--ok:#7cc98f;--bad:#ff6b6b;color-scheme:dark;box-sizing:border-box}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;min-height:100%;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 'Atkinson Hyperlegible',system-ui,sans-serif;-webkit-tap-highlight-color:transparent;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+#app{max-width:960px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+.sp{flex:1}.mut{color:var(--mut)}
+.hd{display:flex;align-items:center;gap:8px;padding:10px 14px;min-height:56px}
+.hd h1{margin:0;flex:1;display:flex;align-items:center;gap:11px;font:800 21px/1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.02em}
+.lg{width:34px;height:34px;flex:none}
+.ic{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:12px;border:1px solid var(--ln);background:var(--card);color:var(--fg);cursor:pointer;padding:0}
+.ic:active{transform:scale(.95)}
+.ic.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+button{background:var(--card);border:1px solid var(--ln);border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:700;font-size:14px}
+button:active{transform:scale(.97)}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--bg);font:700 15px/1 'Bricolage Grotesque',system-ui,sans-serif;padding:12px 18px}
+button.dng{color:var(--bad)}
+button.sm{padding:5px 12px;font-size:13px}
+button.ic{border-radius:12px;padding:0}
+.tools{display:flex;gap:8px;align-items:center;padding:0 14px 8px}
+input,select,textarea{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:0 12px;height:42px;width:100%;outline:0}
+input:focus,select:focus,textarea:focus{border-color:var(--acc)}
+select{appearance:none;-webkit-appearance:none;font-weight:700;cursor:pointer;width:auto;text-align:center}
+select option{background:#221c17;color:#f3ece3}
+textarea{height:auto;min-height:150px;padding:10px 12px;resize:vertical}
+input::placeholder,textarea::placeholder{color:#6f6458}
+.grow{flex:1;min-width:0}
+label{display:block;font:700 12px/1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:14px 0 6px}
+.tabs{display:flex;gap:8px;padding:0 14px 8px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{white-space:nowrap;padding:8px 14px;color:var(--mut)}
+.tab.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.tab .n{margin-left:6px;font-size:12px;opacity:.75}
+main{flex:1;padding:4px 14px 110px}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--ln);border-radius:18px}
+table{border-collapse:collapse;width:100%}
+input.chk,#chkAll{width:18px;height:18px}
+th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--ln);white-space:nowrap}
+td.t,td.a{white-space:normal;min-width:96px}
+td.a b{font:800 16px/1.2 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.01em}
+td.t{font-family:'Instrument Serif',Georgia,serif;font-size:19px;line-height:1.2}
+th{background:var(--card);font:700 12px/1 'Bricolage Grotesque',system-ui,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;cursor:pointer;user-select:none}
+th.nosort{cursor:default}
+th[data-s]:not(.nosort):hover{color:var(--acc)}
+tr:last-child td{border-bottom:0}
+tr.sel td{background:#2c2218}
+td.num{color:var(--mut);width:1%;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;font-size:12px;font-weight:700;background:#33291f;color:var(--acc);border-radius:999px;padding:3px 10px;margin:1px 4px 1px 0}
+.tn{display:inline-flex;gap:3px;vertical-align:middle}
+.tn i{width:7px;height:14px;border-radius:3px;background:var(--ln)}
+.tn i.f{background:var(--acc)}
+.empty{text-align:center;color:var(--mut);padding:44px 10px}
+.empty b{color:var(--acc)}
+.fab{position:fixed;right:max(16px,calc(50% - 464px));bottom:calc(18px + env(safe-area-inset-bottom,0));display:flex;gap:8px;z-index:6}
+.fab button{box-shadow:0 6px 18px #0009}
+.fab button:not(.pri){background:var(--card)}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--ln);border-radius:22px;padding:18px;width:min(520px,94vw);max-height:90dvh;overflow:auto}
+dialog::backdrop{background:#000b}
+dialog h2{margin:0 0 4px;font:800 22px/1.1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.02em}
+.r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cats{display:flex;flex-wrap:wrap;gap:8px}
+.cats label{display:flex;gap:8px;align-items:center;margin:0;font:700 14px/1 'Atkinson Hyperlegible',system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--fg);background:var(--card);border:1px solid var(--ln);padding:9px 14px;border-radius:999px;cursor:pointer}
+.cats input{width:auto;height:auto;margin:0}
+.col label{display:flex;gap:10px;align-items:center;color:var(--fg);font:400 16px/1.2 'Atkinson Hyperlegible',system-ui,sans-serif;letter-spacing:0;text-transform:none;margin:0;padding:11px 0;border-bottom:1px solid var(--ln)}
+.catrow{display:flex;gap:8px;margin:8px 0}
+.hint{font-size:14px;color:var(--mut);margin-top:8px}
+.hint b,.hint code{color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0));transform:translateX(-50%);background:#33291f;color:var(--fg);border:1px solid #4a3622;padding:10px 16px;border-radius:999px;font-size:14px;z-index:60}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-color:var(--acc);flex:none}
+.opt{display:flex;gap:10px;align-items:center;margin:8px 0}
+.opt label{margin:0;font:400 16px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--fg)}
+#shText{font:400 18px/1.35 'Instrument Serif',Georgia,serif;min-height:180px}
+</style>
+</head>
+<body>
+<div id="app">
+<header class="hd">
+  <h1>
+    <svg class="lg" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lgg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffbe6b"/><stop offset="1" stop-color="#e8812a"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#lgg)"/><g fill="none" stroke="#15110e" stroke-width="3.2" stroke-linecap="round"><path d="M12 13h16M12 20h16M12 27h9"/></g></svg>
+    <span>EvoList</span>
+  </h1>
+  <button class="ic" id="bCols" type="button" aria-label="Kolom"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12M13 4v12"/></svg></button>
+  <button class="ic" id="bCat" type="button" aria-label="Kategori"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5h6l8 8-5.5 5.5-8-8z"/><circle cx="6.5" cy="7" r="1"/></svg></button>
+  <button class="ic" id="bMore" type="button" aria-label="Import dan export"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 14v1.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V14"/></svg></button>
+</header>
+<div class="tools">
+  <input id="q" class="grow" type="search" placeholder="Cari…" autocomplete="off">
+  <select id="sort" class="fld" aria-label="Urutkan"></select>
+</div>
+<nav class="tabs" id="tabs"></nav>
+<main>
+  <div class="wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  <div id="empty" class="empty" hidden>Belum ada lagu. Tekan <b>+ Lagu</b> atau import dari tombol unduh di atas.</div>
+</main>
+</div>
+<div class="fab">
+  <button id="bShare" type="button">Share WA</button>
+  <button id="bAdd" class="pri" type="button">+ Lagu</button>
+</div>
+
+<!-- Tambah / Edit -->
+<dialog id="dSong">
+  <form method="dialog" id="fSong">
+    <h2 id="dSongT">Lagu</h2>
+    <label>Artis</label><input id="fArtist" required autocomplete="off" list="dlArtists">
+    <datalist id="dlArtists"></datalist>
+    <label>Judul lagu</label><input id="fTitle" required autocomplete="off">
+    <div class="r">
+      <div class="grow"><label>Key (nada dasar)</label><input id="fKey" placeholder="mis. C, F#m, Bb"></div>
+      <div class="grow"><label>Genre</label><input id="fGenre" placeholder="mis. Pop, Ballad"></div>
+      <div class="grow"><label>Tension</label><select id="fTension"><option value="">-</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+    </div>
+    <label>Kategori</label><div class="cats" id="fCats"></div>
+    <div class="r" style="margin-top:16px;justify-content:space-between">
+      <button type="button" id="fDel" class="dng">Hapus</button>
+      <span><button type="button" data-close>Batal</button> <button class="pri" id="fSave">Simpan</button></span>
+    </div>
+  </form>
+</dialog>
+
+<!-- Kolom -->
+<dialog id="dCols">
+  <h2>Kolom</h2>
+  <div class="col" id="colList"></div>
+  <div class="hint">Artis dan Judul selalu tampil.</div>
+  <div class="r" style="margin-top:14px;justify-content:flex-end"><button class="pri" data-close>Selesai</button></div>
+</dialog>
+
+<!-- Kategori -->
+<dialog id="dCat">
+  <h2>Kategori</h2>
+  <div id="catList"></div>
+  <div class="catrow"><input id="newCat" placeholder="Kategori baru…"><button id="addCat" class="pri">Tambah</button></div>
+  <div class="hint">Menghapus kategori tidak menghapus lagunya.</div>
+  <div class="r" style="margin-top:14px;justify-content:flex-end"><button data-close>Tutup</button></div>
+</dialog>
+
+<!-- Share -->
+<dialog id="dShare">
+  <h2>Share ke WhatsApp</h2>
+  <div class="opt"><input type="radio" name="sm" id="smAll" value="all" checked><label for="smAll">Semua yang tampil sekarang (<span id="nAll">0</span>)</label></div>
+  <div class="opt"><input type="radio" name="sm" id="smSel" value="sel"><label for="smSel">Yang dicentang (<span id="nSel">0</span>)</label></div>
+  <div class="opt"><input type="radio" name="sm" id="smCat" value="cat"><label for="smCat">Per kategori</label> <select id="shCat"></select></div>
+  <div class="opt"><input type="checkbox" id="shKey" checked><label for="shKey">Sertakan nada dasar</label></div>
+  <div class="opt"><input type="checkbox" id="shNum" checked><label for="shNum">Pakai nomor</label></div>
+  <label>Pratinjau (bisa diedit)</label>
+  <textarea id="shText"></textarea>
+  <div class="r" style="margin-top:12px;justify-content:flex-end">
+    <button data-close>Tutup</button><button id="shCopy">Salin</button><button id="shWa" class="pri">Kirim WhatsApp</button>
+  </div>
+</dialog>
+
+<!-- Import / Export -->
+<dialog id="dIO">
+  <h2>Import / Export</h2>
+  <label>Import — tempel daftar lagu atau JSON</label>
+  <textarea id="ioText" placeholder="Artis - Judul - Key&#10;Artis - Judul&#10;&#10;atau tempel JSON hasil Export"></textarea>
+  <div class="r" style="margin-top:8px"><span class="hint" style="margin:0">Masukkan ke kategori:</span><select id="ioCat"></select></div>
+  <div class="hint">Format baris: <code>Artis - Judul - Key</code> (Key boleh kosong; bisa juga dipisah tab atau |). Genre &amp; Tension bisa diisi dari JSON.</div>
+  <div class="r" style="margin-top:12px">
+    <button id="ioExp">Export JSON</button><button id="ioCsv">Export CSV</button>
+    <span class="grow"></span>
+    <button data-close>Tutup</button><button id="ioGo" class="pri">Import</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const LS = "evolist.v1";
+const COLS = [
+  {k:"num",l:"No",fixed:false},
+  {k:"artist",l:"Artis",fixed:true},
+  {k:"title",l:"Judul",fixed:true},
+  {k:"key",l:"Key",fixed:false},
+  {k:"genre",l:"Genre",fixed:false},
+  {k:"tension",l:"Tension",fixed:false},
+  {k:"cat",l:"Kategori",fixed:false}
+];
+const SORTS = [
+  ["created:desc","Terbaru"],["created:asc","Terlama"],
+  ["artist:asc","Artis A–Z"],["artist:desc","Artis Z–A"],
+  ["title:asc","Judul A–Z"],["title:desc","Judul Z–A"],
+  ["tension:desc","Tension tinggi"],["tension:asc","Tension rendah"],
+  ["genre:asc","Genre A–Z"],["cat:asc","Bahasa/Kategori A–Z"],["key:asc","Key A–Z"]
+];
+const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let S = load();
+let ui = {tab:"all", q:"", sel:new Set(), edit:null};
+
+function load(){
+  try{
+    const d = JSON.parse(localStorage.getItem(LS));
+    if(d && Array.isArray(d.songs) && Array.isArray(d.cats)) return d;
+  }catch(e){}
+  return {
+    cats:[{id:"indo",name:"Indo"},{id:"eng",name:"English"}],
+    songs:[],
+    cols:{num:true,artist:true,title:true,key:true,genre:true,tension:true,cat:true},
+    sort:"created:desc"
+  };
+}
+function save(){ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} }
+
+const catName = id => (S.cats.find(c=>c.id===id)||{}).name || "";
+const songCats = s => (s.cats||[]).map(catName).filter(Boolean);
+
+function view(){
+  const q = ui.q.trim().toLowerCase();
+  let r = S.songs.filter(s=>{
+    if(ui.tab!=="all" && !(s.cats||[]).includes(ui.tab)) return false;
+    if(q && !(s.artist+" "+s.title+" "+(s.genre||"")).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const [k,d] = S.sort.split(":"), m = d==="desc"?-1:1;
+  const val = s => k==="cat" ? songCats(s).join(", ").toLowerCase()
+    : k==="tension" ? (s.tension? +s.tension : 0)
+    : k==="created" ? s.created
+    : String(s[k]||"").toLowerCase();
+  r.sort((a,b)=>{
+    const x=val(a), y=val(b);
+    let c = typeof x==="number" ? x-y : x.localeCompare(y,"id");
+    if(c===0) c = (a.artist+a.title).localeCompare(b.artist+b.title,"id");
+    return c*m;
+  });
+  return r;
+}
+
+function render(){
+  // tabs
+  const cnt = id => S.songs.filter(s=>(s.cats||[]).includes(id)).length;
+  $("#tabs").innerHTML =
+    `<button class="tab ${ui.tab==="all"?"on":""}" data-t="all">Semua<span class="n">${S.songs.length}</span></button>` +
+    S.cats.map(c=>`<button class="tab ${ui.tab===c.id?"on":""}" data-t="${c.id}">${esc(c.name)}<span class="n">${cnt(c.id)}</span></button>`).join("");
+  // sort select
+  const sv = S.sort;
+  $("#sort").innerHTML = SORTS.map(([v,l])=>`<option value="${v}" ${v===sv?"selected":""}>${l}</option>`).join("");
+  // head
+  const cols = COLS.filter(c=>c.fixed || S.cols[c.k]);
+  const [sk,sd] = S.sort.split(":");
+  $("#thead").innerHTML = `<tr><th class="nosort" style="width:1%"><input type="checkbox" id="chkAll" title="Pilih semua"></th>` +
+    cols.map(c=>{
+      const on = sk===c.k;
+      const arrow = on ? (sd==="asc"?" ▲":" ▼") : "";
+      return `<th data-s="${c.k}" ${c.k==="num"?'class="nosort"':""}>${c.l}${arrow}</th>`;
+    }).join("") + `<th class="nosort"></th></tr>`;
+  // body
+  const rows = view();
+  $("#empty").hidden = rows.length>0;
+  $("#tbody").innerHTML = rows.map((s,i)=>{
+    const t = +s.tension||0;
+    const cell = {
+      num:`<td class="num">${i+1}</td>`,
+      artist:`<td class="a"><b>${esc(s.artist)}</b></td>`,
+      title:`<td class="t">${esc(s.title)}</td>`,
+      key:`<td>${esc(s.key)}</td>`,
+      genre:`<td>${esc(s.genre)}</td>`,
+      tension:`<td>${t?`<span class="tn" title="${t}/5">${[1,2,3,4,5].map(n=>`<i class="${n<=t?"f":""}"></i>`).join("")}</span>`:""}</td>`,
+      cat:`<td>${songCats(s).map(n=>`<span class="chip">${esc(n)}</span>`).join("")}</td>`
+    };
+    return `<tr class="${ui.sel.has(s.id)?"sel":""}" data-id="${s.id}"><td><input type="checkbox" class="chk" ${ui.sel.has(s.id)?"checked":""}></td>` +
+      cols.map(c=>cell[c.k]).join("") + `<td><button class="sm" data-edit aria-label="Edit">✎</button></td></tr>`;
+  }).join("");
+  const all = $("#chkAll");
+  if(all){ all.checked = rows.length>0 && rows.every(s=>ui.sel.has(s.id)); }
+  $("#dlArtists").innerHTML = [...new Set(S.songs.map(s=>s.artist))].sort().map(a=>`<option value="${esc(a)}">`).join("");
+}
+
+function toast(t){
+  const e = document.createElement("div"); e.className="toast"; e.textContent=t;
+  document.body.appendChild(e); setTimeout(()=>e.remove(),1800);
+}
+
+/* ---------- events ---------- */
+$("#tabs").onclick = e=>{ const b=e.target.closest("[data-t]"); if(b){ ui.tab=b.dataset.t; render(); } };
+$("#q").oninput = e=>{ ui.q=e.target.value; render(); };
+$("#sort").onchange = e=>{ S.sort=e.target.value; save(); render(); };
+$("#thead").onclick = e=>{
+  if(e.target.id==="chkAll"){
+    const rows=view(); if(e.target.checked) rows.forEach(s=>ui.sel.add(s.id)); else rows.forEach(s=>ui.sel.delete(s.id));
+    render(); return;
+  }
+  const th=e.target.closest("th[data-s]"); if(!th||th.classList.contains("nosort")) return;
+  const k=th.dataset.s; const [ck,cd]=S.sort.split(":");
+  S.sort = k + ":" + (ck===k ? (cd==="asc"?"desc":"asc") : (k==="tension"?"desc":"asc"));
+  save(); render();
+};
+$("#tbody").onclick = e=>{
+  const tr=e.target.closest("tr"); if(!tr) return; const id=tr.dataset.id;
+  if(e.target.closest("[data-edit]")){ openSong(id); return; }
+  if(e.target.classList.contains("chk")){ e.target.checked ? ui.sel.add(id) : ui.sel.delete(id); render(); }
+};
+document.addEventListener("click", e=>{ if(e.target.closest("[data-close]")) e.target.closest("dialog").close(); });
+
+/* ---------- song dialog ---------- */
+function openSong(id){
+  ui.edit = id || null;
+  const s = id ? S.songs.find(x=>x.id===id) : {artist:"",title:"",key:"",genre:"",tension:"",cats: ui.tab!=="all"?[ui.tab]:[]};
+  $("#dSongT").textContent = id ? "Edit lagu" : "Tambah lagu";
+  $("#fArtist").value=s.artist; $("#fTitle").value=s.title; $("#fKey").value=s.key||""; $("#fGenre").value=s.genre||""; $("#fTension").value=s.tension||"";
+  $("#fCats").innerHTML = S.cats.length ? S.cats.map(c=>`<label><input type="checkbox" value="${c.id}" ${(s.cats||[]).includes(c.id)?"checked":""}>${esc(c.name)}</label>`).join("") : '<span class="hint">Belum ada kategori.</span>';
+  $("#fDel").hidden = !id;
+  $("#dSong").showModal();
+}
+$("#bAdd").onclick = ()=>openSong();
+$("#fSong").onsubmit = e=>{
+  e.preventDefault();
+  const o = {
+    artist:$("#fArtist").value.trim(), title:$("#fTitle").value.trim(),
+    key:$("#fKey").value.trim(), genre:$("#fGenre").value.trim(), tension:$("#fTension").value,
+    cats:[...$("#fCats").querySelectorAll("input:checked")].map(i=>i.value)
+  };
+  if(!o.artist||!o.title) return;
+  if(ui.edit){ Object.assign(S.songs.find(x=>x.id===ui.edit), o); }
+  else S.songs.push({id:uid(), created:Date.now(), ...o});
+  save(); $("#dSong").close(); render();
+};
+$("#fDel").onclick = ()=>{
+  if(!ui.edit || !confirm("Hapus lagu ini?")) return;
+  S.songs = S.songs.filter(x=>x.id!==ui.edit); ui.sel.delete(ui.edit);
+  save(); $("#dSong").close(); render();
+};
+
+/* ---------- columns ---------- */
+$("#bCols").onclick = ()=>{
+  $("#colList").innerHTML = COLS.map(c=>`<label><input type="checkbox" data-c="${c.k}" ${c.fixed?"checked disabled":(S.cols[c.k]?"checked":"")}>${c.l}${c.fixed?" (selalu tampil)":""}</label>`).join("");
+  $("#dCols").showModal();
+};
+$("#colList").onchange = e=>{ const k=e.target.dataset.c; if(k){ S.cols[k]=e.target.checked; save(); render(); } };
+
+/* ---------- categories ---------- */
+function renderCats(){
+  $("#catList").innerHTML = S.cats.map(c=>`<div class="catrow" data-id="${c.id}"><input value="${esc(c.name)}" data-ren><button class="dng sm" data-del>Hapus</button></div>`).join("") || '<div class="hint">Belum ada kategori.</div>';
+}
+$("#bCat").onclick = ()=>{ renderCats(); $("#dCat").showModal(); };
+$("#addCat").onclick = ()=>{
+  const n=$("#newCat").value.trim(); if(!n) return;
+  if(S.cats.some(c=>c.name.toLowerCase()===n.toLowerCase())){ toast("Sudah ada"); return; }
+  S.cats.push({id:uid(), name:n}); $("#newCat").value=""; save(); renderCats(); render();
+};
+$("#newCat").onkeydown = e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#addCat").click(); } };
+$("#catList").onchange = e=>{
+  if(!e.target.matches("[data-ren]")) return;
+  const c=S.cats.find(x=>x.id===e.target.closest("[data-id]").dataset.id); const n=e.target.value.trim();
+  if(c&&n){ c.name=n; save(); render(); } else if(c) e.target.value=c.name;
+};
+$("#catList").onclick = e=>{
+  if(!e.target.matches("[data-del]")) return;
+  const id=e.target.closest("[data-id]").dataset.id;
+  if(!confirm("Hapus kategori ini? Lagunya tetap ada.")) return;
+  S.cats=S.cats.filter(c=>c.id!==id); S.songs.forEach(s=>s.cats=(s.cats||[]).filter(x=>x!==id));
+  if(ui.tab===id) ui.tab="all"; save(); renderCats(); render();
+};
+
+/* ---------- share ---------- */
+function shareList(){
+  const m=document.querySelector("input[name=sm]:checked").value;
+  let r;
+  if(m==="sel") r = view().filter(s=>ui.sel.has(s.id)).concat(S.songs.filter(s=>ui.sel.has(s.id) && !view().includes(s)));
+  else if(m==="cat"){ const id=$("#shCat").value; r = S.songs.filter(s=>(s.cats||[]).includes(id)); sortRows(r); }
+  else r = view();
+  return r;
+}
+function sortRows(r){ r.sort((a,b)=>(a.artist+a.title).localeCompare(b.artist+b.title,"id")); }
+function buildText(){
+  const useKey=$("#shKey").checked, useNum=$("#shNum").checked;
+  return shareList().map((s,i)=>{
+    const p=[s.artist,s.title]; if(useKey && s.key) p.push(s.key);
+    return (useNum?`${i+1}. `:"") + p.join(" - ");
+  }).join("\n");
+}
+function refreshShare(){
+  $("#nAll").textContent = view().length; $("#nSel").textContent = ui.sel.size;
+  $("#shText").value = buildText();
+}
+$("#bShare").onclick = ()=>{
+  $("#shCat").innerHTML = S.cats.map(c=>`<option value="${c.id}" ${c.id===ui.tab?"selected":""}>${esc(c.name)}</option>`).join("");
+  document.querySelector(ui.sel.size?"#smSel":(ui.tab!=="all"?"#smCat":"#smAll")).checked = true;
+  refreshShare(); $("#dShare").showModal();
+};
+$("#dShare").addEventListener("change", e=>{ if(e.target.id!=="shText") refreshShare(); });
+$("#shCopy").onclick = async ()=>{
+  try{ await navigator.clipboard.writeText($("#shText").value); toast("Tersalin"); }
+  catch(e){ $("#shText").select(); document.execCommand("copy"); toast("Tersalin"); }
+};
+$("#shWa").onclick = ()=>{
+  const t=$("#shText").value; if(!t.trim()){ toast("Kosong"); return; }
+  const url="https://wa.me/?text="+encodeURIComponent(t);
+  if(url.length>7000){ navigator.clipboard?.writeText(t).catch(()=>{}); alert("Daftar terlalu panjang untuk link WhatsApp. Teks sudah disalin — tempel langsung di WhatsApp, atau bagi per kategori."); return; }
+  window.open(url,"_blank");
+};
+
+/* ---------- import / export ---------- */
+$("#bMore").onclick = ()=>{
+  $("#ioCat").innerHTML = '<option value="">(tanpa kategori)</option>' + S.cats.map(c=>`<option value="${c.id}" ${c.id===ui.tab?"selected":""}>${esc(c.name)}</option>`).join("");
+  $("#dIO").showModal();
+};
+function download(name, text, type){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+$("#ioExp").onclick = ()=>download("evolist.json", JSON.stringify({cats:S.cats,songs:S.songs},null,1), "application/json");
+$("#ioCsv").onclick = ()=>{
+  const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const rows=[["No","Artist","Song Title","Key","Genre","Tension","Category"]].concat(view().map((s,i)=>[i+1,s.artist,s.title,s.key,s.genre,s.tension,songCats(s).join("; ")]));
+  download("evolist.csv","\ufeff"+rows.map(r=>r.map(q).join(",")).join("\n"),"text/csv");
+};
+$("#ioGo").onclick = ()=>{
+  const raw=$("#ioText").value.trim(); if(!raw){ toast("Kosong"); return; }
+  let added=0;
+  if(raw[0]==="{"||raw[0]==="["){
+    try{
+      const d=JSON.parse(raw); const songs=Array.isArray(d)?d:d.songs||[];
+      const idMap={};
+      (d.cats||[]).forEach(c=>{ let ex=S.cats.find(x=>x.name.toLowerCase()===String(c.name).toLowerCase()); if(!ex){ ex={id:uid(),name:String(c.name)}; S.cats.push(ex);} idMap[c.id]=ex.id; });
+      songs.forEach(s=>{
+        if(!s.artist||!s.title) return;
+        const names=Array.isArray(s.categories)?s.categories:[];
+        const cats=(s.cats||[]).map(i=>idMap[i]).filter(Boolean);
+        names.forEach(n=>{ let ex=S.cats.find(x=>x.name.toLowerCase()===String(n).toLowerCase()); if(!ex){ ex={id:uid(),name:String(n)}; S.cats.push(ex);} cats.push(ex.id); });
+        if(!cats.length && $("#ioCat").value) cats.push($("#ioCat").value);
+        S.songs.push({id:uid(),created:Date.now()+added,artist:String(s.artist).trim(),title:String(s.title).trim(),key:s.key||"",genre:s.genre||"",tension:s.tension?String(s.tension):"",cats:[...new Set(cats)]});
+        added++;
+      });
+    }catch(e){ alert("JSON tidak valid."); return; }
+  } else {
+    const cat=$("#ioCat").value; const bad=[];
+    raw.split(/\r?\n/).forEach(line=>{
+      line=line.replace(/^\s*\d+[.)]\s+/,"").trim(); if(!line) return;
+      const p=line.split(/\t|\s+-\s+|\s*\|\s*/).map(x=>x.trim());
+      if(p.length<2||!p[0]||!p[1]){ bad.push(line); return; }
+      S.songs.push({id:uid(),created:Date.now()+added,artist:p[0],title:p[1],key:p[2]||"",genre:p[3]||"",tension:"",cats:cat?[cat]:[]});
+      added++;
+    });
+    if(bad.length) alert("Baris ini dilewati (perlu format Artis - Judul):\n\n"+bad.join("\n"));
+  }
+  save(); $("#ioText").value=""; $("#dIO").close(); render(); toast(added+" lagu masuk");
+};
+
+if("serviceWorker" in navigator){ navigator.serviceWorker.register("/sw.js").catch(()=>{}); }
+render();
+</script>
+</body>
+</html>
