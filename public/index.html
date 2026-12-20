@@ -562,19 +562,20 @@ function sortRows(r){ r.sort((a,b)=>(a.artist+a.title).localeCompare(b.artist+b.
 const clean = t => String(t??"").replace(/[\u266A-\u266F\u2713\u2714\uFFFD]/g,"").replace(/\s+/g," ").trim();
 const realArtist = s => { const a=clean(s.artist); return (!a || /^[?？]+$/.test(a)) ? "" : a; };
 function lineOf(s,useKey){
-  const p=[realArtist(s), clean(s.title)].filter(Boolean); const k=clean(s.key);
+  const p=[clean(s.title), realArtist(s)].filter(Boolean); const k=clean(s.key);
   if(useKey && k) p.push(k);
   return p.join(" - ");
 }
+const byTitle=(a,b)=>clean(a.title).localeCompare(clean(b.title),"id",{sensitivity:"base",numeric:true})||realArtist(a).localeCompare(realArtist(b),"id",{sensitivity:"base"});
 function buildText(){
   const useKey=$("#shKey").checked, useNum=$("#shNum").checked, group=$("#shGrp").checked;
-  const rows=shareList();
+  const rows=shareList().slice().sort(byTitle);
   const fmt=(arr)=>arr.map((s,i)=>(useNum?`${i+1}. `:"")+lineOf(s,useKey)).join("\n");
   if(!group) return fmt(rows);
   const order=[...S.cats.map(c=>c.id),"_"], buckets=new Map(order.map(id=>[id,[]]));
   rows.forEach(s=>{ const id=(s.cats||[]).slice().sort((x,y)=>order.indexOf(x)-order.indexOf(y)).find(i=>buckets.has(i))||"_"; buckets.get(id).push(s); });
   const name=id=>id==="_"?"Lainnya":(S.cats.find(c=>c.id===id)||{}).name;
-  return order.filter(id=>buckets.get(id).length).map(id=>`*${clean(name(id))}*\n`+fmt(buckets.get(id))).join("\n\n");
+  return order.filter(id=>buckets.get(id).length).map(id=>`*${clean(name(id))}*\n`+fmt(buckets.get(id))).join("\n--------\n");
 }
 function refreshShare(){
   $("#nAll").textContent = view().length; $("#nSel").textContent = ui.sel.size;
@@ -590,10 +591,14 @@ $("#shCopy").onclick = async ()=>{
   try{ await navigator.clipboard.writeText($("#shText").value); toast("Tersalin"); }
   catch(e){ $("#shText").select(); document.execCommand("copy"); toast("Tersalin"); }
 };
-$("#shWa").onclick = ()=>{
+$("#shWa").onclick = async ()=>{
   const t=$("#shText").value; if(!t.trim()){ toast("Kosong"); return; }
+  /* HP: lembar Bagikan bawaan (tanpa batas panjang link) -> pilih WhatsApp. */
+  if(navigator.share && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)){
+    try{ await navigator.share({text:t}); return; }catch(e){ if(e&&e.name==="AbortError") return; }
+  }
   const url="https://wa.me/?text="+encodeURIComponent(t);
-  if(url.length>7000){ navigator.clipboard?.writeText(t).catch(()=>{}); alert("Daftar terlalu panjang untuk link WhatsApp. Teks sudah disalin — tempel langsung di WhatsApp, atau bagi per kategori."); return; }
+  if(url.length>30000){ try{ await navigator.clipboard.writeText(t); }catch(e){ $("#shText").select(); document.execCommand("copy"); } alert("Daftar ini besar sekali ("+t.length+" huruf), terlalu besar untuk link WhatsApp. Teks sudah disalin, tempel langsung di WhatsApp."); return; }
   window.open(url,"_blank");
 };
 
