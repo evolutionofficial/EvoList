@@ -221,6 +221,9 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
   <textarea id="ioText" placeholder="Artis - Judul - Key&#10;Artis - Judul&#10;&#10;atau tempel JSON hasil Export"></textarea>
   <div class="r" style="margin-top:8px"><span class="hint" style="margin:0">Masukkan ke kategori:</span><select id="ioCat"></select></div>
   <div class="hint">Format baris: <code>Artis - Judul - Key</code> (Key boleh kosong; bisa juga dipisah tab atau |). Genre &amp; Tension bisa diisi dari JSON.</div>
+  <label style="margin-top:14px">Simpan / bawa ke perangkat lain — file <code>.list</code></label>
+  <div class="r"><input id="ioName" placeholder="Nama file, mis. Daftar Lagu Vina" style="flex:1;min-width:0"><button id="ioList" class="pri" type="button">Export .list</button></div>
+  <div class="r" style="margin-top:8px"><button id="ioPick" type="button">Import file .list</button><span class="hint" style="margin:0">Lagu yang sama (artis + judul) dilewati.</span><input id="ioFile" type="file" accept=".list,.json,.txt,application/json,text/plain" hidden></div>
   <div class="r" style="margin-top:12px">
     <button id="ioExp">Export JSON</button><button id="ioCsv">Export CSV</button>
     <span class="grow"></span>
@@ -529,24 +532,48 @@ $("#ioCsv").onclick = ()=>{
   const rows=[["No","Artist","Song Title","Key","Genre","Tension","Category"]].concat(view().map((s,i)=>[i+1,s.artist,s.title,s.key,s.genre,s.tension,songCats(s).join("; ")]));
   download("evolist.csv","\ufeff"+rows.map(r=>r.map(q).join(",")).join("\n"),"text/csv");
 };
+const nk=s=>String(s.artist).trim().toLowerCase()+"\u0001"+String(s.title).trim().toLowerCase();
+function importData(d, defCat){
+  const songs=Array.isArray(d)?d:d.songs||[]; let added=0, skipped=0;
+  const have=new Set(S.songs.map(nk)); const idMap={};
+  (d.cats||[]).forEach(c=>{ let ex=S.cats.find(x=>x.name.toLowerCase()===String(c.name).toLowerCase()); if(!ex){ ex={id:uid(),name:String(c.name)}; S.cats.push(ex);} idMap[c.id]=ex.id; });
+  songs.forEach(s=>{
+    if(!s||!s.artist||!s.title) return;
+    if(have.has(nk(s))){ skipped++; return; }
+    have.add(nk(s));
+    const names=Array.isArray(s.categories)?s.categories:[];
+    const cats=(s.cats||[]).map(i=>idMap[i]).filter(Boolean);
+    names.forEach(n=>{ let ex=S.cats.find(x=>x.name.toLowerCase()===String(n).toLowerCase()); if(!ex){ ex={id:uid(),name:String(n)}; S.cats.push(ex);} cats.push(ex.id); });
+    if(!cats.length && defCat) cats.push(defCat);
+    const o={id:uid(),created:Date.now()+added,artist:String(s.artist).trim(),title:String(s.title).trim(),key:s.key||"",genre:s.genre||"",tension:s.tension?String(s.tension):"",cats:[...new Set(cats)]};
+    if(s.note) o.note=String(s.note); if(s.lf) o.lf=+s.lf; if(s.lsp) o.lsp=+s.lsp;
+    S.songs.push(o); added++;
+  });
+  importData.skipped=skipped; return added;
+}
+$("#ioList").onclick = ()=>{
+  const name=($("#ioName").value||"").trim().replace(/[\\/:*?"<>|#%&{}$!'@+`=]+/g," ").replace(/\s+/g," ").trim()||"EvoList";
+  const data={app:"EvoList",format:1,name,exported:new Date().toISOString(),cats:S.cats,songs:S.songs.map(s=>{ const o={artist:s.artist,title:s.title,key:s.key,genre:s.genre,tension:s.tension,cats:s.cats}; if(s.note)o.note=s.note; if(s.lf)o.lf=s.lf; if(s.lsp)o.lsp=s.lsp; return o; })};
+  download(name+".list", JSON.stringify(data,null,1), "application/octet-stream");
+  toast(S.songs.length+" lagu di-export");
+};
+$("#ioPick").onclick = ()=>$("#ioFile").click();
+$("#ioFile").onchange = async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  try{
+    const d=JSON.parse((await f.text()).replace(/^\ufeff/,""));
+    const n=(Array.isArray(d)?d:d.songs||[]).length; if(!n){ alert("File ini tidak berisi lagu."); return; }
+    if(!confirm("Import "+n+" lagu dari \""+f.name+"\"? Lagu yang sudah ada dilewati.")) return;
+    const added=importData(d, ""); save(); $("#dIO").close(); render();
+    toast(added+" lagu masuk"+(importData.skipped?", "+importData.skipped+" sudah ada":""));
+  }catch(err){ alert("File tidak bisa dibaca. Pastikan ini file .list dari EvoList."); }
+};
 $("#ioGo").onclick = ()=>{
   const raw=$("#ioText").value.trim(); if(!raw){ toast("Kosong"); return; }
-  let added=0;
+  let added=0; importData.skipped=0;
   if(raw[0]==="{"||raw[0]==="["){
-    try{
-      const d=JSON.parse(raw); const songs=Array.isArray(d)?d:d.songs||[];
-      const idMap={};
-      (d.cats||[]).forEach(c=>{ let ex=S.cats.find(x=>x.name.toLowerCase()===String(c.name).toLowerCase()); if(!ex){ ex={id:uid(),name:String(c.name)}; S.cats.push(ex);} idMap[c.id]=ex.id; });
-      songs.forEach(s=>{
-        if(!s.artist||!s.title) return;
-        const names=Array.isArray(s.categories)?s.categories:[];
-        const cats=(s.cats||[]).map(i=>idMap[i]).filter(Boolean);
-        names.forEach(n=>{ let ex=S.cats.find(x=>x.name.toLowerCase()===String(n).toLowerCase()); if(!ex){ ex={id:uid(),name:String(n)}; S.cats.push(ex);} cats.push(ex.id); });
-        if(!cats.length && $("#ioCat").value) cats.push($("#ioCat").value);
-        S.songs.push({id:uid(),created:Date.now()+added,artist:String(s.artist).trim(),title:String(s.title).trim(),key:s.key||"",genre:s.genre||"",tension:s.tension?String(s.tension):"",cats:[...new Set(cats)]});
-        added++;
-      });
-    }catch(e){ alert("JSON tidak valid."); return; }
+    try{ added=importData(JSON.parse(raw), $("#ioCat").value); }
+    catch(e){ alert("JSON tidak valid."); return; }
   } else {
     const cat=$("#ioCat").value; const bad=[];
     raw.split(/\r?\n/).forEach(line=>{
@@ -558,7 +585,7 @@ $("#ioGo").onclick = ()=>{
     });
     if(bad.length) alert("Baris ini dilewati (perlu format Artis - Judul):\n\n"+bad.join("\n"));
   }
-  save(); $("#ioText").value=""; $("#dIO").close(); render(); toast(added+" lagu masuk");
+  save(); $("#ioText").value=""; $("#dIO").close(); render(); toast(added+" lagu masuk"+(importData.skipped?", "+importData.skipped+" sudah ada":""));
 };
 
 if("serviceWorker" in navigator){ navigator.serviceWorker.register("/sw.js").catch(()=>{}); }
