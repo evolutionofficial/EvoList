@@ -314,7 +314,7 @@
     requestAnimationFrame(annDraw);
     $("#lyCopy").hidden = false; $("#lySave").hidden = true; $("#lyEdit").hidden = false; $("#lyOpen").hidden = false; $("#lySel").hidden = true; $("#lyGoogle").hidden = true;
     $("#lyEdit").textContent = "Edit di EvoLyric";
-    setMsg("Lirik dari EvoLyric-mu. Edit di EvoLyric, lalu kembali ke sini: otomatis diperbarui.");
+    setMsg("Lirik dari EvoLyric-mu. Edit di EvoLyric, lalu kembali ke sini: otomatis diperbarui.", false, true);
     if (!keep) menu(false);
   }
   function evEditUrl(s, play) {
@@ -383,7 +383,7 @@
   var cur = null, curItems = [], curIdx = 0;
   var SPEED_BONUS = 3, SPEED_SCALE = 0.8, BOOSTV = 30 + SPEED_BONUS, FMIN = 12, FMAX = 120, SPX = 14;
   var speed = 5, font = 32, playing = false, pos = 0, last = 0, raf = 0, boost = 0, bst = 0, wake = null;
-  function setMsg(t, bad) { var e = $("#lyMsg"); e.textContent = t || ""; e.style.color = bad ? "var(--bad)" : ""; if (t) menu(true); }
+  function setMsg(t, bad, quiet) { var e = $("#lyMsg"); e.textContent = t || ""; e.style.color = bad ? "var(--bad)" : ""; if (t && !quiet) menu(true); }
   function menu(on) { $("#lyMenu").hidden = !on; }
   function setFont(v) {
     var nf = Math.max(FMIN, Math.min(FMAX, Math.round(v * 10) / 10)); if (nf === font) return;
@@ -469,7 +469,7 @@
     $("#lyTxt").classList.remove("evl"); $("#lyTxt").textContent = it ? it.lyrics : ""; $("#lyEdit").textContent = "Edit di EvoLyric";
     $("#lyCopy").hidden = !it; $("#lySave").hidden = !it; $("#lyEdit").hidden = !it; $("#lyOpen").hidden = !it;
     $("#lyBody").scrollTop = 0; pos = 0;
-    if (it) setMsg("Pratinjau dari LRCLIB. Auto-scroll hanya untuk lagu yang sudah ada di EvoLyric: simpan dulu ke EvoLyric." + (it.synced ? " (Lirik ini bertanda waktu, ditampilkan tanpa waktu.)" : ""));
+    if (it) setMsg("Pratinjau dari LRCLIB. Auto-scroll hanya untuk lagu yang sudah ada di EvoLyric: simpan dulu ke EvoLyric." + (it.synced ? " (Lirik ini bertanda waktu, ditampilkan tanpa waktu.)" : ""), false, true);
   }
   async function openLyrics(id) {
     var s = S.songs.find(function (x) { return x.id === id; }); if (!s) return;
@@ -492,7 +492,7 @@
       sel.hidden = r.items.length < 2; showItem(0);
     } else {
       $("#lyTxt").textContent = r.state === "none" ? "Lirik tidak ditemukan di LRCLIB." : r.state === "offline" ? "Sedang offline." : "LRCLIB tidak bisa dihubungi. Coba lagi nanti.";
-      $("#lyGoogle").hidden = false; menu(true);
+      $("#lyGoogle").hidden = false;
     }
   }
   $("#lySel").onchange = function (e) { showItem(+e.target.value); };
