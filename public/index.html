@@ -100,6 +100,12 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;accent-c
 .opt{display:flex;gap:10px;align-items:center;margin:8px 0}
 .opt label{margin:0;font:400 16px/1.3 'Atkinson Hyperlegible',system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--fg)}
 #shText{font:400 18px/1.35 'Instrument Serif',Georgia,serif;min-height:180px}
+.act{overflow:visible;text-overflow:clip;white-space:nowrap}
+.lyr{white-space:pre-wrap;font:400 20px/1.4 'Instrument Serif',Georgia,serif;max-height:50dvh;overflow:auto;background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;margin-top:8px;overflow-wrap:anywhere}
+.bar{height:8px;border-radius:99px;background:var(--ln);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.lnk{color:var(--acc);font-weight:700;text-decoration:none;padding:9px 6px}
+#lySel{width:100%;text-align:left;padding-left:12px}
 </style>
 </head>
 <body>
@@ -226,7 +232,7 @@ const SORTCOLS = [
   ["tension","Tension",["Rendah ke tinggi","Tinggi ke rendah"]],
   ["key","Key",["A–Z","Z–A"]]
 ];
-const DEFW = {chk:38,num:40,title:150,artist:120,key:80,genre:110,tension:104,cat:140,edit:56};
+const DEFW = {chk:38,num:40,title:150,artist:120,key:80,genre:110,tension:104,cat:140,edit:92};
 const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -315,7 +321,7 @@ function render(){
       cat:`<td>${songCats(s).map(n=>`<span class="chip">${esc(n)}</span>`).join("")}</td>`
     };
     return `<tr class="${ui.sel.has(s.id)?"sel":""}" data-id="${s.id}"><td><input type="checkbox" class="chk" ${ui.sel.has(s.id)?"checked":""}></td>` +
-      cols.map(c=>cell[c.k]).join("") + `<td><button class="sm" data-edit aria-label="Edit">✎</button></td></tr>`;
+      cols.map(c=>cell[c.k]).join("") + `<td class="act"><button class="sm" data-lyr aria-label="Lirik">${s.evl?"♪✓":"♪"}</button> <button class="sm" data-edit aria-label="Edit">✎</button></td></tr>`;
   }).join("");
   const all = $("#chkAll");
   if(all){ all.checked = rows.length>0 && rows.every(s=>ui.sel.has(s.id)); }
@@ -541,5 +547,7 @@ $("#ioGo").onclick = ()=>{
 if("serviceWorker" in navigator){ navigator.serviceWorker.register("/sw.js").catch(()=>{}); }
 render();
 </script>
+<script src="/vendor/supabase.js"></script>
+<script src="/evolyric.js"></script>
 </body>
 </html>
