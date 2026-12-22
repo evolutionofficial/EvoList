@@ -338,7 +338,8 @@ button.lyb{width:30px;height:30px;font-size:14px}
   <div class="r" style="margin-top:8px"><button id="ioPick" type="button">Import file .list</button><span class="hint" style="margin:0">Lagu yang sama (artis + judul) dilewati.</span><input id="ioFile" type="file" accept=".list,.json,.txt,application/json,text/plain" hidden></div>
   <label>Import dari Google Sheets</label>
   <div class="r" style="margin-top:0"><input id="gsUrl" class="grow" type="url" inputmode="url" placeholder="Tempel link Google Sheet…" autocomplete="off"><button id="gsGo" type="button">Ambil</button></div>
-  <div class="hint" id="gsMsg">Sheet harus dibagikan "Siapa saja yang memiliki link: Pelihat". Kolom dikenali dari judul kolom (Judul, Artis, Key, Genre, Tension, Kategori, Catatan). Untuk tab tertentu, buka tab itu dulu lalu salin link-nya.</div>
+  <label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font:400 13px/1.3 inherit;margin:8px 0 0"><input type="checkbox" id="gsTidy" checked style="width:auto;height:auto"> Rapikan HURUF BESAR jadi Huruf Awal Besar</label>
+  <div class="hint" id="gsMsg">Sheet harus dibagikan "Siapa saja yang memiliki link: Pelihat". Kolom dikenali dari judul kolom (Judul, Artis, Key, Genre, Tension, Kategori, Catatan), atau daftar berkolom (NO. | INDO | MANCA). Judul "Lagu (Artis)" dipecah otomatis. Untuk tab tertentu, buka tab itu dulu lalu salin link-nya.</div>
   <div class="r" style="margin-top:12px">
     <button id="ioExp">Export JSON</button><button id="ioCsv">Export CSV</button>
     <span class="grow"></span>
@@ -839,22 +840,52 @@ function csvParse(t){
   return rows.filter(x=>x.some(v=>String(v).trim()!==""));
 }
 const GS_COLS={title:/^(judul( lagu)?|song ?title|title|nama lagu|lagu)$/i,artist:/^(artis|artist|penyanyi|singer|nama artis)$/i,key:/^(key|nada( dasar)?|kunci|nada)$/i,genre:/^genre$/i,tension:/^(tension|tensi|tegangan)$/i,cat:/^(kategori|category|bahasa|language)$/i,note:/^(catatan|note|notes|keterangan)$/i};
-function sheetToList(rows){
-  let hi=rows.findIndex(r=>r.some(v=>GS_COLS.title.test(String(v).trim())));
-  if(hi<0) return {err:"Kolom judul lagu tidak ditemukan. Judul kolom yang dikenali: Judul, Song Title, Title. Kolom di sheet-mu: "+(rows[0]||[]).filter(Boolean).join(", ")};
-  const head=rows[hi].map(v=>String(v).trim()), col={};
-  for(const k in GS_COLS){ const i=head.findIndex(v=>GS_COLS[k].test(v)); if(i>=0) col[k]=i; }
-  const g=(r,k)=>col[k]==null?"":String(r[col[k]]==null?"":r[col[k]]).trim();
-  const songs=[]; let noArtist=0;
-  rows.slice(hi+1).forEach(r=>{
-    const title=g(r,"title"); if(!title) return;
-    let artist=g(r,"artist"); if(!artist){ artist="?"; noArtist++; }
-    const o={artist,title,key:g(r,"key"),genre:g(r,"genre"),tension:g(r,"tension")};
-    const cats=g(r,"cat").split(/[,;/]+/).map(x=>x.trim()).filter(Boolean); if(cats.length) o.categories=cats;
-    const nt=g(r,"note"); if(nt) o.note=nt;
+const TIDY_KEEP={ttm:"TTM",mltr:"MLTR",bmth:"BMTH",u2:"U2",dj:"DJ",mc:"MC",ost:"OST",tv:"TV",ii:"II",iii:"III"};
+function tidyCase(s,on){
+  s=String(s||"").trim(); if(!on||/[a-z]/.test(s)||!/[A-Z]/.test(s)) return s;
+  return s.toLowerCase().replace(/(^|[\s(/\-.,&])([a-z])/g,(m,p,c)=>p+c.toUpperCase()).replace(/\b[A-Za-z0-9]+\b/g,w=>TIDY_KEEP[w.toLowerCase()]||w);
+}
+const MOD_TAIL=/\s+(?:(?:rock|female|male|ska|new|twin|acoustic|reggae)\s+)?(?:cover|version)$|\s+live$|\s+(?:naik|turun)\s*\d+$|\s+new$|\s+reggae$/i;
+const MOD_ALL=/^(?:(?:rock|female|male|ska|new|twin|acoustic|reggae|dangdut|jazz)\s+)?(?:cover|version)$|^live$|^medley$|^(?:naik|turun)\s*\d+$|^new$/i;
+/* "JUDUL (ARTIS)" -> judul + artis; kata seperti COVER / LIVE / ROCK COVER / NAIK 1 masuk catatan, bukan artis */
+function parseTitle(raw){
+  const m=String(raw).trim().match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+  if(!m||!m[1].trim()) return {title:String(raw).trim(),artist:"",notes:[]};
+  let a=m[2].trim(), notes=[];
+  if(MOD_ALL.test(a)) return {title:m[1].trim(),artist:"",notes:[a.toLowerCase()]};
+  for(let i=0;i<4;i++){ const t=a.match(MOD_TAIL); if(!t) break; notes.unshift(t[0].trim().toLowerCase()); a=a.slice(0,t.index).trim(); }
+  const lead=a.match(/^live\s+(.+)/i); if(lead){ notes.push("live"); a=lead[1]; }
+  if(MOD_ALL.test(a)){ notes.unshift(a.toLowerCase()); a=""; }
+  return {title:m[1].trim(),artist:a,notes};
+}
+const GS_CATNAMES=[[/manca|barat|english|inggris|western/i,"English"],[/indo/i,"Indo"]];
+const gsCat=n=>{ const x=String(n).trim(); for(const [re,name] of GS_CATNAMES) if(re.test(x)) return name; return tidyCase(x,true); };
+function sheetToList(rows,tidy){
+  const songs=[]; let noArtist=0, cols=[];
+  const push=(raw,extra)=>{
+    const p=parseTitle(raw); if(!p.title) return;
+    let artist=extra.artist||p.artist; if(!artist){ artist="?"; noArtist++; }
+    const o={artist:tidyCase(artist,tidy),title:tidyCase(p.title,tidy),key:extra.key||"",genre:extra.genre||"",tension:extra.tension||""};
+    if(extra.categories&&extra.categories.length) o.categories=extra.categories;
+    const notes=[...(extra.note?[extra.note]:[]),...p.notes]; if(notes.length) o.note=notes.join(", ");
     songs.push(o);
-  });
-  return {songs,noArtist,cols:Object.keys(col)};
+  };
+  let hi=rows.findIndex(r=>r.some(v=>GS_COLS.title.test(String(v).trim())));
+  if(hi>=0){                                    /* tabel biasa: satu baris satu lagu */
+    const head=rows[hi].map(v=>String(v).trim()), col={};
+    for(const k in GS_COLS){ const i=head.findIndex(v=>GS_COLS[k].test(v)); if(i>=0) col[k]=i; }
+    const g=(r,k)=>col[k]==null?"":String(r[col[k]]==null?"":r[col[k]]).trim();
+    rows.slice(hi+1).forEach(r=>{ const t=g(r,"title"); if(!t) return;
+      push(t,{artist:g(r,"artist"),key:g(r,"key"),genre:g(r,"genre"),tension:g(r,"tension"),note:g(r,"note"),categories:g(r,"cat").split(/[,;/]+/).map(x=>x.trim()).filter(Boolean)}); });
+    cols=Object.keys(col);
+  } else {                                      /* daftar berkolom: baris "NO." lalu satu kolom per kategori */
+    hi=rows.findIndex(r=>/^no\.?$/i.test(String(r[0]||"").trim()) && r.slice(1).some(v=>String(v).trim()));
+    if(hi<0) return {err:"Format sheet tidak dikenali. Pakai kolom berjudul Judul/Song Title, atau daftar berkolom dengan baris judul \"NO.\" lalu nama kategori (mis. INDO, MANCA). Kolom di sheet-mu: "+(rows[0]||[]).filter(Boolean).join(", ")};
+    const cc=[]; rows[hi].forEach((v,i)=>{ if(i>0&&String(v).trim()) cc.push([i,gsCat(v)]); });
+    rows.slice(hi+1).forEach(r=>cc.forEach(([i,name])=>{ const t=String(r[i]==null?"":r[i]).trim(); if(t) push(t,{categories:[name]}); }));
+    cols=cc.map(c=>"kategori "+c[1]);
+  }
+  return {songs,noArtist,cols};
 }
 $("#gsGo").onclick = async ()=>{
   const url=$("#gsUrl").value.trim(), msg=$("#gsMsg"), m=url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
@@ -865,7 +896,7 @@ $("#gsGo").onclick = async ()=>{
   try{
     const r=await fetch(api); const t=await r.text();
     if(!r.ok||/^\s*</.test(t)) throw new Error("private");
-    const out=sheetToList(csvParse(t.replace(/^\ufeff/,"")));
+    const out=sheetToList(csvParse(t.replace(/^\ufeff/,"")),$("#gsTidy").checked);
     if(out.err){ msg.textContent=out.err; return; }
     if(!out.songs.length){ msg.textContent="Tidak ada lagu di sheet ini."; return; }
     const n=out.songs.length, name="Google Sheets";
