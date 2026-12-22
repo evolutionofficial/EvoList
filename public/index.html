@@ -879,7 +879,17 @@ function sheetToList(rows,tidy){
       push(t,{artist:g(r,"artist"),key:g(r,"key"),genre:g(r,"genre"),tension:g(r,"tension"),note:g(r,"note"),categories:g(r,"cat").split(/[,;/]+/).map(x=>x.trim()).filter(Boolean)}); });
     cols=Object.keys(col);
   } else {                                      /* daftar berkolom: baris "NO." lalu satu kolom per kategori */
-    hi=rows.findIndex(r=>/^no\.?$/i.test(String(r[0]||"").trim()) && r.slice(1).some(v=>String(v).trim()));
+    /* baris judul: sel pertama berakhir "NO."/"Nomor" (Google kadang menggabung baris judul di atasnya, mis. "GI NO."),
+       atau baris pertama yang sel-selanya teks sementara baris di bawahnya diawali angka urut */
+    const hasHead=r=>r.slice(1).filter(v=>String(v).trim()).length>=1;
+    hi=rows.findIndex(r=>/(^|\s)(no\.?|nomor|#)$/i.test(String(r[0]||"").trim()) && hasHead(r));
+    if(hi<0){
+      const num=rows.slice(1,12).filter(r=>/^\d+$/.test(String(r[0]||"").trim())).length;
+      if(num>=3 && hasHead(rows[0])) hi=0;
+    }
+    if(hi<0){  /* fallback: baris pertama yang punya >=2 sel teks = judul kategori; kolom angka dilewati */
+      hi=rows.findIndex(r=>r.filter(v=>String(v).trim()&&!/^\d+$/.test(String(v).trim())).length>=2);
+    }
     if(hi<0) return {err:"Format sheet tidak dikenali. Pakai kolom berjudul Judul/Song Title, atau daftar berkolom dengan baris judul \"NO.\" lalu nama kategori (mis. INDO, MANCA). Kolom di sheet-mu: "+(rows[0]||[]).filter(Boolean).join(", ")};
     const cc=[]; rows[hi].forEach((v,i)=>{ if(i>0&&String(v).trim()) cc.push([i,gsCat(v)]); });
     rows.slice(hi+1).forEach(r=>cc.forEach(([i,name])=>{ const t=String(r[i]==null?"":r[i]).trim(); if(t) push(t,{categories:[name]}); }));
