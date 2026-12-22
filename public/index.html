@@ -243,7 +243,7 @@ button.lyb{width:30px;height:30px;font-size:14px}
 
 <!-- Sortir -->
 <dialog id="dImp">
-  <h2>Import file .list</h2>
+  <h2>Import daftar</h2>
   <div class="hint" id="impInfo" style="margin:0 0 10px"></div>
   <button id="impNew" class="dv pri" type="button"><b>Buat tab baru</b><small>Isi file jadi daftar sendiri, daftar lain tidak berubah</small></button>
   <button id="impRep" class="dv" type="button"></button>
@@ -336,6 +336,9 @@ button.lyb{width:30px;height:30px;font-size:14px}
   <div class="hint" id="fsNo" hidden>Browser ini (mis. Safari di iPhone) tidak bisa menimpa file yang sama. Export membuat salinan baru; di iPhone pakai tombol Bagikan lalu pilih "Simpan ke Berkas" dan "Ganti" untuk menimpa file lama.</div>
   <div class="r" style="margin-top:8px" id="shareFileRow" hidden><button id="ioShareF" type="button">Bagikan file .list</button></div>
   <div class="r" style="margin-top:8px"><button id="ioPick" type="button">Import file .list</button><span class="hint" style="margin:0">Lagu yang sama (artis + judul) dilewati.</span><input id="ioFile" type="file" accept=".list,.json,.txt,application/json,text/plain" hidden></div>
+  <label>Import dari Google Sheets</label>
+  <div class="r" style="margin-top:0"><input id="gsUrl" class="grow" type="url" inputmode="url" placeholder="Tempel link Google Sheet…" autocomplete="off"><button id="gsGo" type="button">Ambil</button></div>
+  <div class="hint" id="gsMsg">Sheet harus dibagikan "Siapa saja yang memiliki link: Pelihat". Kolom dikenali dari judul kolom (Judul, Artis, Key, Genre, Tension, Kategori, Catatan). Untuk tab tertentu, buka tab itu dulu lalu salin link-nya.</div>
   <div class="r" style="margin-top:12px">
     <button id="ioExp">Export JSON</button><button id="ioCsv">Export CSV</button>
     <span class="grow"></span>
@@ -820,6 +823,60 @@ $("#impRep").onclick = ()=>{
 $("#impMerge").onclick = ()=>{
   if(!impPend) return; const n=importData(impPend.d,""); save(); render();
   impDone(n+" lagu ditambahkan"+(importData.skipped?", "+importData.skipped+" sudah ada":""));
+};
+/* import dari link Google Sheets (sheet publik "siapa saja yang memiliki link") */
+function csvParse(t){
+  const rows=[]; let r=[], c="", q=false;
+  for(let i=0;i<t.length;i++){
+    const ch=t[i];
+    if(q){ if(ch==='"'){ if(t[i+1]==='"'){ c+='"'; i++; } else q=false; } else c+=ch; }
+    else if(ch==='"') q=true;
+    else if(ch===","){ r.push(c); c=""; }
+    else if(ch==="\n"||ch==="\r"){ if(ch==="\r"&&t[i+1]==="\n") i++; r.push(c); c=""; rows.push(r); r=[]; }
+    else c+=ch;
+  }
+  if(c!==""||r.length){ r.push(c); rows.push(r); }
+  return rows.filter(x=>x.some(v=>String(v).trim()!==""));
+}
+const GS_COLS={title:/^(judul( lagu)?|song ?title|title|nama lagu|lagu)$/i,artist:/^(artis|artist|penyanyi|singer|nama artis)$/i,key:/^(key|nada( dasar)?|kunci|nada)$/i,genre:/^genre$/i,tension:/^(tension|tensi|tegangan)$/i,cat:/^(kategori|category|bahasa|language)$/i,note:/^(catatan|note|notes|keterangan)$/i};
+function sheetToList(rows){
+  let hi=rows.findIndex(r=>r.some(v=>GS_COLS.title.test(String(v).trim())));
+  if(hi<0) return {err:"Kolom judul lagu tidak ditemukan. Judul kolom yang dikenali: Judul, Song Title, Title. Kolom di sheet-mu: "+(rows[0]||[]).filter(Boolean).join(", ")};
+  const head=rows[hi].map(v=>String(v).trim()), col={};
+  for(const k in GS_COLS){ const i=head.findIndex(v=>GS_COLS[k].test(v)); if(i>=0) col[k]=i; }
+  const g=(r,k)=>col[k]==null?"":String(r[col[k]]==null?"":r[col[k]]).trim();
+  const songs=[]; let noArtist=0;
+  rows.slice(hi+1).forEach(r=>{
+    const title=g(r,"title"); if(!title) return;
+    let artist=g(r,"artist"); if(!artist){ artist="?"; noArtist++; }
+    const o={artist,title,key:g(r,"key"),genre:g(r,"genre"),tension:g(r,"tension")};
+    const cats=g(r,"cat").split(/[,;/]+/).map(x=>x.trim()).filter(Boolean); if(cats.length) o.categories=cats;
+    const nt=g(r,"note"); if(nt) o.note=nt;
+    songs.push(o);
+  });
+  return {songs,noArtist,cols:Object.keys(col)};
+}
+$("#gsGo").onclick = async ()=>{
+  const url=$("#gsUrl").value.trim(), msg=$("#gsMsg"), m=url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if(!m){ msg.textContent="Itu bukan link Google Sheet. Contoh: https://docs.google.com/spreadsheets/d/…"; return; }
+  const gid=(url.match(/[#&?]gid=(\d+)/)||[])[1];
+  const api="https://docs.google.com/spreadsheets/d/"+m[1]+"/gviz/tq?tqx=out:csv"+(gid?"&gid="+gid:"");
+  const btn=$("#gsGo"); btn.disabled=true; msg.textContent="Mengambil…";
+  try{
+    const r=await fetch(api); const t=await r.text();
+    if(!r.ok||/^\s*</.test(t)) throw new Error("private");
+    const out=sheetToList(csvParse(t.replace(/^\ufeff/,"")));
+    if(out.err){ msg.textContent=out.err; return; }
+    if(!out.songs.length){ msg.textContent="Tidak ada lagu di sheet ini."; return; }
+    const n=out.songs.length, name="Google Sheets";
+    impPend={d:{name,songs:out.songs},n,file:"Google Sheets",name};
+    $("#impInfo").textContent=`Google Sheet berisi ${n} lagu`+(out.noArtist?` (${out.noArtist} tanpa artis, ditandai "?")`:"")+`. Daftar "${S.name}" sekarang berisi ${S.songs.length} lagu.`;
+    $("#impRep").innerHTML=`<b>Timpa daftar "${esc(S.name)}"</b><small>Isi daftar ini diganti seluruhnya dengan isi sheet</small>`;
+    msg.textContent="Kolom terbaca: "+out.cols.join(", ")+".";
+    $("#dIO").close(); $("#dImp").showModal();
+  }catch(e){
+    msg.textContent="Sheet tidak bisa diambil. Pastikan sheet dibagikan \"Siapa saja yang memiliki link: Pelihat\" (Bagikan di Google Sheets), lalu coba lagi. Atau download sebagai CSV lalu import filenya.";
+  }finally{ btn.disabled=false; }
 };
 $("#ioGo").onclick = ()=>{
   const raw=$("#ioText").value.trim(); if(!raw){ toast("Kosong"); return; }
